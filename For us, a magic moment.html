@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Midnight Messages</title>
+    <style>
+        /* Reset and full-viewport pure black canvas */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Responsive container that keeps the full scene centered and scaled cleanly */
+        .scene-wrapper {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000000;
+        }
+
+        svg#scene {
+            width: 100%;
+            height: 100%;
+            max-width: 640px;
+            max-height: 100vh;
+            display: block;
+        }
+
+        /* Ambient subtle lamp flicker (top scene) */
+        @keyframes lampFlicker {
+            0%, 100% { opacity: 0.92; transform: scale(1); }
+            25% { opacity: 0.98; transform: scale(1.01); }
+            50% { opacity: 0.89; transform: scale(0.99); }
+            75% { opacity: 0.96; transform: scale(1.005); }
+        }
+
+        /* Ambient subtle phone screen pulse */
+        @keyframes phonePulse {
+            0%, 100% { opacity: 0.88; }
+            50% { opacity: 1; }
+        }
+
+        @keyframes subtleBreathe {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(1.8px); }
+        }
+
+        .lamp-glow-anim {
+            transform-origin: 418px 185px;
+            animation: lampFlicker 4.5s ease-in-out infinite;
+        }
+
+        .boy-phone-glow {
+            animation: phonePulse 2.8s ease-in-out infinite;
+        }
+
+        .girl-phone-glow {
+            animation: phonePulse 3.2s ease-in-out infinite;
+        }
+
+        .breathe-boy {
+            animation: subtleBreathe 4.2s ease-in-out infinite;
+        }
+
+        .breathe-girl {
+            animation: subtleBreathe 4.8s ease-in-out infinite;
+        }
+
+        /* Heart sparkle pulse */
+        @keyframes sparkleTwinkle {
+            0%, 100% { opacity: 0.2; transform: scale(0.7); }
+            50% { opacity: 0.95; transform: scale(1.25); }
+        }
+
+        .star-twinkle {
+            transform-origin: center;
+            animation: sparkleTwinkle 2.4s ease-in-out infinite;
+        }
+
+        /* Floating sweet words overlay (non-interactive, blends into pure black night scene) */
+        .sweet-words-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            overflow: hidden;
+        }
+
+        .sweet-word {
+            position: absolute;
+            font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+            font-style: italic;
+            font-weight: 400;
+            font-size: clamp(1.15rem, 3.2vw, 1.85rem);
+            letter-spacing: 0.08em;
+            white-space: nowrap;
+            transform: translate(-50%, -50%) scale(0.92);
+            opacity: 0;
+            transition: opacity 1.3s ease-in-out, transform 5s ease-out;
+            user-select: none;
+        }
+
+        .sweet-word.is-english {
+            color: #ffe8b8;
+            text-shadow:
+                0 0 10px rgba(255, 209, 102, 0.55),
+                0 0 24px rgba(247, 183, 73, 0.32),
+                0 0 42px rgba(201, 122, 38, 0.16);
+        }
+
+        .sweet-word.is-indonesian {
+            color: #ffe0ee;
+            text-shadow:
+                0 0 10px rgba(255, 148, 184, 0.55),
+                0 0 24px rgba(184, 223, 255, 0.34),
+                0 0 42px rgba(255, 107, 149, 0.18);
+        }
+
+        .sweet-word.is-visible {
+            opacity: 0.92;
+            transform: translate(-50%, -56%) scale(1.04);
+        }
+    </style>
+</head>
+<body>
+    <!-- Layer for 1-by-1 floating sweet words -->
+    <div id="sweet-words-layer" class="sweet-words-layer" aria-hidden="true"></div>
+
+    <div class="scene-wrapper">
+        <!-- Main responsive SVG scene: 540x960 vertical composition on pure #000000 -->
+        <svg id="scene" viewBox="0 0 540 960" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+            <defs>
+                <!-- Pure black radial vignette background -->
+                <radialGradient id="bgVignette" cx="50%" cy="50%" r="70%">
+                    <stop offset="0%" stop-color="#050507"/>
+                    <stop offset="100%" stop-color="#000000"/>
+                </radialGradient>
+
+                <!-- TOP SCENE: Warm bedside lamp radial light -->
+                <radialGradient id="lampAmbient" cx="418" cy="185" r="245" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ffdd88" stop-opacity="0.72"/>
+                    <stop offset="22%" stop-color="#f7b749" stop-opacity="0.38"/>
+                    <stop offset="50%" stop-color="#c97a26" stop-opacity="0.16"/>
+                    <stop offset="78%" stop-color="#5c330c" stop-opacity="0.05"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+
+                <radialGradient id="lampShadeGlow" cx="50%" cy="60%" r="60%">
+                    <stop offset="0%" stop-color="#fff9db"/>
+                    <stop offset="55%" stop-color="#ffd166"/>
+                    <stop offset="100%" stop-color="#d98c2b"/>
+                </radialGradient>
+
+                <!-- Boy's smartphone subtle warm-cool screen glow -->
+                <radialGradient id="boyPhoneLight" cx="252" cy="196" r="85" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#cceeff" stop-opacity="0.65"/>
+                    <stop offset="38%" stop-color="#7ec4ff" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- Boy's bed and jacket gradients -->
+                <linearGradient id="boyBlanketGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#2c3e5e"/>
+                    <stop offset="45%" stop-color="#1c273d"/>
+                    <stop offset="100%" stop-color="#0a0e17"/>
+                </linearGradient>
+
+                <linearGradient id="boyJacketGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#3b82f6"/>
+                    <stop offset="55%" stop-color="#2563eb"/>
+                    <stop offset="100%" stop-color="#16357a"/>
+                </linearGradient>
+
+                <linearGradient id="boySkinGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#8b5a3c"/>
+                    <stop offset="55%" stop-color="#6b4128"/>
+                    <stop offset="100%" stop-color="#452716"/>
+                </linearGradient>
+
+                <linearGradient id="boyPillowGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#f2e2c4"/>
+                    <stop offset="45%" stop-color="#bfa98e"/>
+                    <stop offset="100%" stop-color="#473c32"/>
+                </linearGradient>
+
+                <!-- BOTTOM SCENE: Girl's smartphone cool/soft glow (no lamp) -->
+                <radialGradient id="girlPhoneAmbient" cx="276" cy="765" r="195" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#f0f8ff" stop-opacity="0.72"/>
+                    <stop offset="18%" stop-color="#b8dfff" stop-opacity="0.40"/>
+                    <stop offset="45%" stop-color="#6fa8dc" stop-opacity="0.16"/>
+                    <stop offset="76%" stop-color="#2b4363" stop-opacity="0.05"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+
+                <radialGradient id="girlFaceGlow" cx="242" cy="740" r="68" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ffe8d6" stop-opacity="0.45"/>
+                    <stop offset="60%" stop-color="#b8dfff" stop-opacity="0.14"/>
+                    <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- Girl's bed, pillow, and pink pajama gradients -->
+                <linearGradient id="girlBlanketGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#664b5c"/>
+                    <stop offset="42%" stop-color="#382834"/>
+                    <stop offset="100%" stop-color="#0b080b"/>
+                </linearGradient>
+
+                <linearGradient id="girlPajamaGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#ff99c2"/>
+                    <stop offset="50%" stop-color="#e8649a"/>
+                    <stop offset="100%" stop-color="#6e2846"/>
+                </linearGradient>
+
+                <linearGradient id="girlSkinGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#f7d5c1"/>
+                    <stop offset="60%" stop-color="#d4a68e"/>
+                    <stop offset="100%" stop-color="#7a5646"/>
+                </linearGradient>
+
+                <linearGradient id="girlHairGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#73482d"/>
+                    <stop offset="45%" stop-color="#472816"/>
+                    <stop offset="100%" stop-color="#1c0f08"/>
+                </linearGradient>
+
+                <linearGradient id="girlPillowGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#d9c6d6"/>
+                    <stop offset="50%" stop-color="#6e5c6c"/>
+                    <stop offset="100%" stop-color="#1a151a"/>
+                </linearGradient>
+
+                <!-- Glowing heart filter -->
+                <filter id="heartGlow" x="-80%" y="-80%" width="260%" height="260%">
+                    <feGaussianBlur stdDeviation="4.5" result="blur1"/>
+                    <feGaussianBlur stdDeviation="1.8" result="blur2"/>
+                    <feMerge>
+                        <feMergeNode in="blur1"/>
+                        <feMergeNode in="blur2"/>
+                        <feMergeNode in="SourceGraphic"/>
+                    </feMerge>
+                </filter>
+
+                <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="6"/>
+                </filter>
+            </defs>
+
+            <!-- Pure black background -->
+            <rect width="540" height="960" fill="#000000"/>
+
+            <!-- Faint middle ambient dotted guide path connecting both phones -->
+            <path d="M 265 245 C 245 360, 295 450, 265 560 C 245 635, 270 685, 276 730"
+                  fill="none" stroke="rgba(255, 110, 145, 0.08)" stroke-width="1.5" stroke-dasharray="4 10"/>
+
+            <!-- ========================================================= -->
+            <!-- TOP SECTION: Black Boy in Bed with Blue Jacket & Bed Lamp -->
+            <!-- ========================================================= -->
+            <g id="top-boy-scene">
+                <!-- Warm bedside lamp radial ambient glow illuminating the area around him -->
+                <circle class="lamp-glow-anim" cx="418" cy="185" r="245" fill="url(#lampAmbient)"/>
+
+                <!-- Bed headboard (left) -->
+                <path d="M 78 135 Q 78 115 96 115 L 118 115 Q 130 115 130 130 L 130 278 L 78 278 Z" fill="#171210"/>
+                <path d="M 118 115 Q 130 115 130 130 L 130 278 L 122 278 L 122 128 Q 122 119 116 115 Z" fill="#3a2a1e" opacity="0.7"/>
+
+                <!-- Bedside nightstand (right, near the lamp) -->
+                <rect x="382" y="220" width="76" height="58" rx="4" fill="#1a130e"/>
+                <rect x="380" y="218" width="80" height="7" rx="2" fill="#4f3520"/>
+                <line x1="392" y1="248" x2="448" y2="248" stroke="#2c1f16" stroke-width="2"/>
+                <circle cx="420" cy="237" r="2.2" fill="#704c2c"/>
+
+                <!-- Bedside Lamp -->
+                <g id="bedside-lamp">
+                    <!-- Lamp base and neck -->
+                    <ellipse cx="418" cy="218" rx="18" ry="5" fill="#2b211a"/>
+                    <rect x="415" y="182" width="6" height="36" fill="#4a3829"/>
+                    <!-- Lamp shade -->
+                    <path d="M 400 152 L 436 152 L 448 186 L 388 186 Z" fill="url(#lampShadeGlow)"/>
+                    <ellipse cx="418" cy="186" rx="30" ry="6" fill="#ffe89c" opacity="0.9"/>
+                    <ellipse cx="418" cy="186" rx="20" ry="4" fill="#ffffff" opacity="0.85"/>
+                </g>
+
+                <!-- Pillow behind the boy -->
+                <path d="M 112 182 Q 126 144 166 150 Q 190 154 202 186 Q 196 226 152 228 Q 112 226 112 182 Z" fill="url(#boyPillowGrad)"/>
+                <!-- Pillow crease lit by lamp -->
+                <path d="M 134 160 Q 158 175 184 196" fill="none" stroke="#fff0d4" stroke-width="1.2" opacity="0.28"/>
+
+                <!-- Boy character group (subtle breathing motion) -->
+                <g class="breathe-boy">
+                    <!-- Torso in blue jacket -->
+                    <path d="M 164 194 C 192 188, 224 198, 244 226 L 244 252 L 154 252 C 150 228, 152 206, 164 194 Z" fill="url(#boyJacketGrad)"/>
+                    <!-- Blue jacket collar & zipper highlight -->
+                    <path d="M 182 188 C 194 196, 206 196, 212 188" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="205" y1="196" x2="225" y2="246" stroke="#93c5fd" stroke-width="1.8" opacity="0.65"/>
+
+                    <!-- Neck -->
+                    <path d="M 176 172 L 194 172 L 198 194 L 178 196 Z" fill="#593520"/>
+
+                    <!-- Head & Face (Black boy, facing slightly right toward phone) -->
+                    <path d="M 170 142 C 170 120, 204 118, 208 142 C 210 158, 204 176, 190 179 C 176 181, 168 164, 170 142 Z" fill="url(#boySkinGrad)"/>
+                    <!-- Soft warm rim light on face & forehead from lamp -->
+                    <path d="M 197 129 C 206 135, 209 148, 205 162" fill="none" stroke="#ffd88f" stroke-width="2" opacity="0.55" stroke-linecap="round"/>
+                    <!-- Hair (textured short curls) -->
+                    <path d="M 166 152 C 160 140, 164 122, 178 117 C 190 112, 207 116, 210 128 C 203 125, 195 127, 189 133 C 181 136, 177 146, 177 156 Z" fill="#120c09"/>
+                    <circle cx="174" cy="123" r="6" fill="#120c09"/>
+                    <circle cx="184" cy="117" r="6.5" fill="#120c09"/>
+                    <circle cx="195" cy="116" r="6" fill="#120c09"/>
+                    <circle cx="204" cy="121" r="5.5" fill="#120c09"/>
+                    <circle cx="167" cy="133" r="5.5" fill="#120c09"/>
+                    <!-- Ear -->
+                    <ellipse cx="175" cy="153" rx="4" ry="5.5" fill="#593520"/>
+                    <!-- Gentle eyes looking at phone & soft smile -->
+                    <ellipse cx="199" cy="148" rx="2.1" ry="2.6" fill="#120a07"/>
+                    <circle cx="200" cy="147.2" r="0.8" fill="#ffffff" opacity="0.8"/>
+                    <path d="M 194 143 Q 200 140.5 205 142.5" fill="none" stroke="#1a100b" stroke-width="1.4" stroke-linecap="round"/>
+                    <path d="M 198 164 Q 202.5 166.5 206 163" fill="none" stroke="#2d170c" stroke-width="1.6" stroke-linecap="round"/>
+
+                    <!-- Boy's arm in blue jacket sleeve holding smartphone -->
+                    <path d="M 200 202 L 246 210 L 254 202 L 248 190 L 210 198 Z" fill="url(#boyJacketGrad)"/>
+                    <!-- Hand -->
+                    <circle cx="250" cy="204" r="6.5" fill="url(#boySkinGrad)"/>
+
+                    <!-- Boy's Smartphone -->
+                    <g transform="translate(252, 186) rotate(24)">
+                        <rect x="0" y="0" width="9" height="22" rx="2" fill="#1a1f29" stroke="#3b465c" stroke-width="0.8"/>
+                        <rect x="1.2" y="2" width="6.6" height="17" rx="1" fill="#d9f0ff"/>
+                    </g>
+                    <!-- Soft phone glow on his hands & face -->
+                    <circle class="boy-phone-glow" cx="252" cy="196" r="85" fill="url(#boyPhoneLight)"/>
+                </g>
+
+                <!-- Bed mattress and blanket -->
+                <path d="M 122 232 C 190 218, 285 218, 372 236 L 378 278 L 116 278 Z" fill="url(#boyBlanketGrad)"/>
+                <!-- Warm lamp light rim across top of blanket -->
+                <path d="M 124 233 C 190 219, 285 219, 370 236" fill="none" stroke="#ffd885" stroke-width="2" opacity="0.45"/>
+                <!-- Blanket folds -->
+                <path d="M 225 232 Q 260 245 305 238" fill="none" stroke="#0f172a" stroke-width="2" opacity="0.6"/>
+                <path d="M 275 252 Q 315 262 356 250" fill="none" stroke="#0f172a" stroke-width="2" opacity="0.5"/>
+                <!-- Bed frame base -->
+                <rect x="92" y="274" width="290" height="8" rx="3" fill="#120d0a"/>
+            </g>
+
+            <!-- ================================================================== -->
+            <!-- BOTTOM SECTION: Brown-haired Girl in Bed with Pink Pajamas (Phone) -->
+            <!-- ================================================================== -->
+            <g id="bottom-girl-scene">
+                <!-- NO bedside lamp! Soft cool glow purely from her smartphone screen -->
+                <circle class="girl-phone-glow" cx="276" cy="765" r="195" fill="url(#girlPhoneAmbient)"/>
+
+                <!-- Bed headboard (left, dimly lit from phone) -->
+                <path d="M 88 708 Q 88 690 106 690 L 128 690 Q 138 690 138 704 L 138 855 L 88 855 Z" fill="#0d0b0f"/>
+                <path d="M 128 690 Q 138 690 138 704 L 138 855 L 131 855 L 131 704 Q 131 695 126 690 Z" fill="#3a4559" opacity="0.35"/>
+
+                <!-- Pillow behind the girl -->
+                <path d="M 122 758 Q 136 720 176 726 Q 202 730 212 762 Q 206 802 162 804 Q 122 802 122 758 Z" fill="url(#girlPillowGrad)"/>
+                <path d="M 148 738 Q 170 752 195 772" fill="none" stroke="#dbeeff" stroke-width="1.2" opacity="0.22"/>
+
+                <!-- Girl character group (subtle breathing motion) -->
+                <g class="breathe-girl">
+                    <!-- Torso in pink pajamas -->
+                    <path d="M 176 770 C 204 764, 234 776, 254 804 L 254 832 L 164 832 C 162 806, 164 782, 176 770 Z" fill="url(#girlPajamaGrad)"/>
+                    <!-- Cute pajama collar detail & light buttons -->
+                    <path d="M 192 766 C 204 774, 214 774, 220 767" fill="none" stroke="#ffd1e6" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="217" cy="783" r="1.8" fill="#ffe6f2" opacity="0.8"/>
+                    <circle cx="222" cy="796" r="1.8" fill="#ffe6f2" opacity="0.7"/>
+
+                    <!-- Back brown hair resting on pillow -->
+                    <path d="M 170 718 C 154 726, 146 752, 152 778 C 156 792, 168 796, 180 788 C 188 780, 188 746, 186 722 Z" fill="url(#girlHairGrad)"/>
+
+                    <!-- Neck -->
+                    <path d="M 190 748 L 208 748 L 210 770 L 190 772 Z" fill="#c7957e"/>
+
+                    <!-- Head & Face (facing right toward her phone) -->
+                    <path d="M 186 718 C 186 696, 220 694, 224 718 C 226 734, 220 752, 206 755 C 192 757, 184 740, 186 718 Z" fill="url(#girlSkinGrad)"/>
+                    <!-- Cool soft phone light reflecting on her face -->
+                    <circle cx="215" cy="728" r="24" fill="url(#girlFaceGlow)"/>
+                    <path d="M 213 704 C 222 711, 226 724, 222 738" fill="none" stroke="#e6f4ff" stroke-width="1.8" opacity="0.7" stroke-linecap="round"/>
+
+                    <!-- Front flowing brown hair -->
+                    <path d="M 184 726 C 178 708, 192 691, 212 695 C 222 697, 226 704, 226 712 C 218 706, 208 708, 202 718 C 198 726, 198 742, 194 762 C 186 760, 180 748, 184 726 Z" fill="url(#girlHairGrad)"/>
+                    <!-- Subtle phone highlight sheen on her brown hair -->
+                    <path d="M 206 697 C 215 698, 222 703, 224 710" fill="none" stroke="#cce6ff" stroke-width="1.5" opacity="0.45" stroke-linecap="round"/>
+
+                    <!-- Eye looking gently down at phone & soft smile -->
+                    <ellipse cx="215" cy="724" rx="2.1" ry="2.6" fill="#21140d"/>
+                    <circle cx="216" cy="723.2" r="0.9" fill="#ffffff" opacity="0.9"/>
+                    <path d="M 210 719 Q 216 716.5 221 718.5" fill="none" stroke="#3d2214" stroke-width="1.4" stroke-linecap="round"/>
+                    <path d="M 213 740 Q 217.5 743 221 739.5" fill="none" stroke="#995b4e" stroke-width="1.5" stroke-linecap="round"/>
+                    <!-- Soft rosy cheek -->
+                    <ellipse cx="212" cy="733" rx="4.2" ry="2.4" fill="#f080a0" opacity="0.32"/>
+
+                    <!-- Girl's arm in pink pajama sleeve holding smartphone -->
+                    <path d="M 218 778 L 266 778 L 274 768 L 268 758 L 226 768 Z" fill="url(#girlPajamaGrad)"/>
+                    <!-- Hand illuminated by phone -->
+                    <circle cx="270" cy="769" r="6.5" fill="url(#girlSkinGrad)"/>
+
+                    <!-- Girl's Smartphone (main light source for bottom scene) -->
+                    <g transform="translate(273, 748) rotate(22)">
+                        <rect x="0" y="0" width="9.5" height="23" rx="2" fill="#1e293b" stroke="#64748b" stroke-width="0.8"/>
+                        <rect x="1.2" y="2" width="7.1" height="18" rx="1" fill="#f0f9ff"/>
+                    </g>
+                </g>
+
+                <!-- Bed mattress and blanket -->
+                <path d="M 132 806 C 200 792, 295 792, 382 812 L 388 855 L 126 855 Z" fill="url(#girlBlanketGrad)"/>
+                <!-- Soft cool rim light from phone across top of blanket -->
+                <path d="M 136 806 C 200 792, 295 792, 378 811" fill="none" stroke="#d4ecff" stroke-width="1.8" opacity="0.4"/>
+                <!-- Blanket folds -->
+                <path d="M 235 810 Q 270 822 315 814" fill="none" stroke="#181016" stroke-width="2" opacity="0.65"/>
+                <path d="M 285 830 Q 325 840 366 828" fill="none" stroke="#181016" stroke-width="2" opacity="0.55"/>
+                <!-- Bed frame base -->
+                <rect x="102" y="850" width="290" height="8" rx="3" fill="#0d0a0c"/>
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- MIDDLE SPACE: Animated Glowing Hearts & Sparkle Trails    -->
+            <!-- ========================================================= -->
+            <g id="hearts-layer" filter="url(#heartGlow)"></g>
+            <g id="sparkles-layer"></g>
+        </svg>
+    </div>
+
+    <script>
+        (function () {
+            const SVG_NS = "http://www.w3.org/2000/svg";
+            const heartsLayer = document.getElementById("hearts-layer");
+            const sparklesLayer = document.getElementById("sparkles-layer");
+
+            // Exact 20-second loop:
+            //   0s  - 10s: Boy (top phone) -> Girl (bottom phone)
+            //   10s - 20s: Girl (bottom phone) -> Boy (top phone)
+            const CYCLE_DURATION = 20000; // ms
+            const PHASE_DURATION = 10000; // ms
+
+            // Coordinates of the two glowing smartphones
+            const BOY_PHONE = { x: 262, y: 214 };
+            const GIRL_PHONE = { x: 274, y: 742 };
+
+            // Heart shape SVG path (centered at 0,0)
+            const HEART_PATH = "M 0 5.5 C 0 5.5 -9 -0.8 -9 -6.2 C -9 -9.8 -6 -12.2 -3 -12.2 C -1 -12.2 0 -10.8 0 -9.4 C 0 -10.8 1 -12.2 3 -12.2 C 6 -12.2 9 -9.8 9 -6.2 C 9 -0.8 0 5.5 0 5.5 Z";
+
+            // Color palette for warm red/pink glowing hearts
+            const HEART_COLORS = [
+                "#ff4d7d",
+                "#ff6b95",
+                "#ff3b6b",
+                "#ff85a9",
+                "#ff5c8a",
+                "#ff94b8"
+            ];
+
+            // Create a continuous staggered stream of hearts
+            const NUM_HEARTS = 10;
+            const heartObjects = [];
+
+            for (let i = 0; i < NUM_HEARTS; i++) {
+                const g = document.createElementNS(SVG_NS, "g");
+                const path = document.createElementNS(SVG_NS, "path");
+                path.setAttribute("d", HEART_PATH);
+                path.setAttribute("fill", HEART_COLORS[i % HEART_COLORS.length]);
+                g.appendChild(path);
+                heartsLayer.appendChild(g);
+
+                heartObjects.push({
+                    el: g,
+                    pathEl: path,
+                    offset: i / NUM_HEARTS, // staggered evenly from 0..1
+                    swayAmp: 16 + (i % 4) * 9,
+                    swayFreq: 2.2 + (i % 3) * 0.6,
+                    swayPhase: i * 1.15,
+                    baseScale: 0.72 + (i % 4) * 0.16,
+                    rotAmp: 10 + (i % 3) * 4
+                });
+            }
+
+            // Create subtle ambient sparkles along the dark middle corridor
+            const NUM_SPARKLES = 14;
+            const sparkleObjects = [];
+
+            for (let i = 0; i < NUM_SPARKLES; i++) {
+                const c = document.createElementNS(SVG_NS, "circle");
+                c.setAttribute("r", (1 + Math.random() * 1.6).toFixed(2));
+                c.setAttribute("fill", i % 2 === 0 ? "#ffd1e3" : "#ffe8b3");
+                sparklesLayer.appendChild(c);
+
+                sparkleObjects.push({
+                    el: c,
+                    offset: Math.random(),
+                    xDrift: (Math.random() - 0.5) * 76,
+                    speedMult: 0.85 + Math.random() * 0.3
+                });
+            }
+
+            let startTime = null;
+
+            function animate(timestamp) {
+                if (startTime === null) startTime = timestamp;
+                const elapsed = timestamp - startTime;
+                const cycleTime = elapsed % CYCLE_DURATION;
+
+                // Determine direction phase
+                const isBoyToGirl = cycleTime < PHASE_DURATION;
+                const phaseTime = isBoyToGirl ? cycleTime : cycleTime - PHASE_DURATION;
+                const phaseProgress = phaseTime / PHASE_DURATION; // 0 -> 1
+
+                // Smooth fade in/out right around the 0s and 10s switchover so transitions feel silky
+                let directionFade = 1;
+                if (phaseProgress < 0.06) {
+                    directionFade = phaseProgress / 0.06;
+                } else if (phaseProgress > 0.94) {
+                    directionFade = (1 - phaseProgress) / 0.06;
+                }
+
+                // Update each floating heart
+                for (let i = 0; i < heartObjects.length; i++) {
+                    const h = heartObjects[i];
+                    // Continuous travel progress within current direction
+                    const t = (phaseProgress * 2.2 + h.offset) % 1;
+
+                    // Interpolate vertically between phones
+                    const startY = isBoyToGirl ? BOY_PHONE.y : GIRL_PHONE.y;
+                    const endY = isBoyToGirl ? GIRL_PHONE.y : BOY_PHONE.y;
+                    const startX = isBoyToGirl ? BOY_PHONE.x : GIRL_PHONE.x;
+                    const endX = isBoyToGirl ? GIRL_PHONE.x : BOY_PHONE.x;
+
+                    const y = startY + (endY - startY) * t;
+                    const baseX = startX + (endX - startX) * t;
+
+                    // Gentle swaying curve
+                    const sway = Math.sin(t * Math.PI * h.swayFreq + h.swayPhase) * h.swayAmp * Math.sin(t * Math.PI);
+                    const x = baseX + sway;
+
+                    // Smooth appearance and disappearance near phones
+                    let opacity = 1;
+                    if (t < 0.14) opacity = t / 0.14;
+                    else if (t > 0.86) opacity = (1 - t) / 0.14;
+                    opacity *= directionFade;
+
+                    // Gentle breathing scale & sway rotation
+                    const pulse = 1 + 0.12 * Math.sin(elapsed * 0.005 + h.swayPhase);
+                    const scale = h.baseScale * pulse * (0.6 + 0.4 * Math.sin(t * Math.PI));
+                    const rot = Math.cos(t * Math.PI * h.swayFreq + h.swayPhase) * h.rotAmp;
+
+                    h.el.setAttribute("transform", `translate(${x.toFixed(2)}, ${y.toFixed(2)}) rotate(${rot.toFixed(2)}) scale(${scale.toFixed(3)})`);
+                    h.el.setAttribute("opacity", Math.max(0, Math.min(1, opacity)).toFixed(3));
+                }
+
+                // Update trailing sparkles in the same direction
+                for (let i = 0; i < sparkleObjects.length; i++) {
+                    const s = sparkleObjects[i];
+                    const t = (phaseProgress * 2.2 * s.speedMult + s.offset) % 1;
+
+                    const startY = isBoyToGirl ? BOY_PHONE.y + 10 : GIRL_PHONE.y - 10;
+                    const endY = isBoyToGirl ? GIRL_PHONE.y - 10 : BOY_PHONE.y + 10;
+                    const y = startY + (endY - startY) * t;
+                    const x = 268 + s.xDrift * Math.sin(t * Math.PI) + Math.sin(elapsed * 0.002 + i) * 6;
+
+                    const fade = Math.sin(t * Math.PI) * (0.25 + 0.45 * Math.abs(Math.sin(elapsed * 0.004 + i * 1.7))) * directionFade;
+                    s.el.setAttribute("cx", x.toFixed(2));
+                    s.el.setAttribute("cy", y.toFixed(2));
+                    s.el.setAttribute("opacity", fade.toFixed(3));
+                }
+
+                requestAnimationFrame(animate);
+            }
+
+            // Start animation loop
+            requestAnimationFrame(animate);
+        })();
+
+        // =========================================================
+        // 100 SWEET WORDS LOOP (50 Unique English + 50 Unique Indonesian)
+        // 1 by 1: visible softly for 5 seconds, 10-second total cycle
+        // =========================================================
+        (function () {
+            const layer = document.getElementById("sweet-words-layer");
+
+            // 50 unique English sweet words
+            const englishWords = [
+                "Sweetheart", "Kind", "Warm", "Gentle", "Starlight",
+                "Safe", "Lovely", "Calm", "Bright", "Caring",
+                "Smile", "Cozy", "Honest", "Peace", "Hope",
+                "Comfort", "Thoughtful", "Sunshine", "Magic", "Soft",
+                "Pure", "Joy", "Glow", "Dream", "Laughter",
+                "Tender", "Grace", "Loyal", "Brave", "Serene",
+                "Wonder", "Cherish", "Spark", "Melody", "Harmony",
+                "Moonlight", "Radiance", "Warmth", "Delight", "Haven",
+                "Bloom", "Treasure", "Breeze", "Bliss", "Serenade",
+                "Firefly", "Forever", "Adore", "Darlings", "Heartfelt"
+            ];
+
+            // 50 unique Indonesian sweet words
+            const indonesianWords = [
+                "Sayang", "Manis", "Hangat", "Lembut", "Cantik",
+                "Tenang", "Ceria", "Setia", "Rindu", "Kasih",
+                "Cinta", "Indah", "Bahagia", "Nyaman", "Ramah",
+                "Tulus", "Bintang", "Cahaya", "Senyum", "Damai",
+                "Harapan", "Mimpi", "Peluk", "Hangatnya", "Pelangi",
+                "Mutiara", "Pesona", "Syahdu", "Mesra", "Asmara",
+                "Pujaan", "Kalbu", "Jiwa", "Sukma", "Rona",
+                "Semesta", "Mentari", "Rembulan", "Anggun", "Santun",
+                "Jujur", "Hebat", "Kuat", "Sabar", "Ikhlas",
+                "Bersinar", "Sejuk", "Segar", "Manja", "Selamanya"
+            ];
+
+            // Interleave English and Indonesian words so both languages appear evenly in a 100-word loop
+            const wordsPool = [];
+            for (let i = 0; i < 50; i++) {
+                wordsPool.push({ text: englishWords[i], lang: "en" });
+                wordsPool.push({ text: indonesianWords[i], lang: "id" });
+            }
+
+            // Safe viewport anchor zones (% left, % top) around the black edges & middle corridor
+            // Carefully positioned to avoid covering the boy's or girl's face/body
+            const safeZones = [
+                { xMin: 12, xMax: 28, yMin: 10, yMax: 24 }, // Top-left sky
+                { xMin: 72, xMax: 88, yMin: 10, yMax: 24 }, // Top-right near lamp glow
+                { xMin: 12, xMax: 30, yMin: 34, yMax: 44 }, // Mid-upper left
+                { xMin: 70, xMax: 88, yMin: 34, yMax: 44 }, // Mid-upper right
+                { xMin: 12, xMax: 28, yMin: 46, yMax: 56 }, // Center-left margin
+                { xMin: 72, xMax: 88, yMin: 46, yMax: 56 }, // Center-right margin
+                { xMin: 12, xMax: 30, yMin: 58, yMax: 68 }, // Mid-lower left
+                { xMin: 70, xMax: 88, yMin: 58, yMax: 68 }, // Mid-lower right
+                { xMin: 12, xMax: 28, yMin: 76, yMax: 90 }, // Bottom-left
+                { xMin: 72, xMax: 88, yMin: 76, yMax: 90 }, // Bottom-right
+                { xMin: 40, xMax: 60, yMin: 6,  yMax: 10 }, // Very top margin
+                { xMin: 40, xMax: 60, yMin: 90, yMax: 94 }  // Very bottom margin
+            ];
+
+            let currentIndex = 0;
+            let lastZoneIndex = -1;
+
+            const VISIBLE_DURATION = 5000; // 5 seconds visible per word
+            const CYCLE_INTERVAL = 10000;  // 10-second rhythm between word appearances
+
+            function pickNextPosition() {
+                let zoneIdx;
+                do {
+                    zoneIdx = Math.floor(Math.random() * safeZones.length);
+                } while (zoneIdx === lastZoneIndex);
+                lastZoneIndex = zoneIdx;
+
+                const z = safeZones[zoneIdx];
+                return {
+                    x: z.xMin + Math.random() * (z.xMax - z.xMin),
+                    y: z.yMin + Math.random() * (z.yMax - z.yMin)
+                };
+            }
+
+            function showNextWord() {
+                const item = wordsPool[currentIndex];
+                currentIndex = (currentIndex + 1) % wordsPool.length;
+
+                const pos = pickNextPosition();
+                const el = document.createElement("span");
+                el.className = "sweet-word " + (item.lang === "en" ? "is-english" : "is-indonesian");
+                el.textContent = item.text;
+                el.style.left = pos.x.toFixed(2) + "%";
+                el.style.top = pos.y.toFixed(2) + "%";
+
+                layer.appendChild(el);
+
+                // Trigger soft fade-in on next frame
+                requestAnimationFrame(() => {
+                    el.classList.add("is-visible");
+                });
+
+                // Fade out gently after the 5-second window
+                setTimeout(() => {
+                    el.classList.remove("is-visible");
+                    // Remove element from DOM once fade-out transition completes
+                    setTimeout(() => {
+                        if (el.parentNode) {
+                            el.parentNode.removeChild(el);
+                        }
+                    }, 1500);
+                }, VISIBLE_DURATION);
+            }
+
+            // Start immediately with the first word, then repeat every 10 seconds
+            showNextWord();
+            setInterval(showNextWord, CYCLE_INTERVAL);
+        })();
+    </script>
+</body>
+</html>
