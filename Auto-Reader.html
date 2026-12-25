@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#090d16" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lecteur Studio" />
+    <title>Lecteur Studio — Editorial TTS Reader</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        studio: {
+                            50: '#f8fafc',
+                            100: '#f1f5f9',
+                            200: '#e2e8f0',
+                            300: '#cbd5e1',
+                            400: '#94a3b8',
+                            500: '#64748b',
+                            600: '#475569',
+                            700: '#334155',
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- PDF.js for client-side PDF text extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Mammoth.js for client-side DOCX text extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+    <style>
+        /* Refined Editorial Textures & Scrollbars */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Subtle grain texture for studio depth */
+        .bg-texture {
+            background-image: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 0);
+            background-size: 24px 24px;
+        }
+        .dark .bg-texture {
+            background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+            background-size: 24px 24px;
+        }
+
+        /* Custom sleek scrollbar */
+        .studio-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .studio-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .studio-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 999px;
+        }
+        .studio-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.45);
+        }
+
+        /* Paragraph-level Focus & Blur (NEVER blurs the active paragraph) */
+        .reader-paragraph {
+            transition: filter 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            border-radius: 12px;
+        }
+
+        .reader-container.is-playing:not(.is-scrubbing) .reader-paragraph:not(.is-active-paragraph) {
+            filter: blur(2.6px);
+            opacity: 0.32;
+        }
+
+        .reader-container.is-playing:not(.is-scrubbing) .reader-paragraph.is-active-paragraph {
+            filter: blur(0px) !important;
+            opacity: 1 !important;
+        }
+
+        .reader-container:not(.is-playing) .reader-paragraph,
+        .reader-container.is-scrubbing .reader-paragraph {
+            filter: blur(0px);
+            opacity: 0.94;
+        }
+
+        /* Active sentence subtle highlight (no blur here so it never conflicts) */
+        .reader-sentence {
+            border-radius: 10px;
+            padding: 2px 4px;
+            margin: 0 -4px;
+            transition: opacity 0.25s ease;
+        }
+
+        .reader-paragraph.is-active-paragraph .reader-sentence:not(.is-active-sentence) {
+            opacity: 0.7;
+        }
+
+        .reader-paragraph.is-active-paragraph .reader-sentence.is-active-sentence {
+            opacity: 1;
+        }
+
+        /* Word-level interactive highlight pill */
+        .reader-word {
+            display: inline;
+            border-radius: 6px;
+            padding: 1px 2px;
+            margin: 0 -1px;
+            cursor: pointer;
+            transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .reader-word:hover {
+            background-color: rgba(148, 163, 184, 0.2);
+        }
+
+        .dark .reader-word.is-active-word {
+            background: linear-gradient(120deg, rgba(248, 250, 252, 0.22) 0%, rgba(148, 163, 184, 0.28) 100%);
+            color: #ffffff;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 4px 16px rgba(0, 0, 0, 0.25);
+        }
+
+        html:not(.dark) .reader-word.is-active-word {
+            background: linear-gradient(120deg, rgba(15, 23, 42, 0.14) 0%, rgba(71, 85, 105, 0.18) 100%);
+            color: #090d16;
+            box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.16);
+        }
+
+        /* Search Highlight */
+        .reader-word.is-search-match {
+            background-color: rgba(234, 179, 8, 0.28);
+            color: inherit;
+        }
+        .reader-word.is-search-current {
+            background-color: rgba(234, 179, 8, 0.65);
+            color: #090d16 !important;
+            box-shadow: 0 0 0 1.5px rgba(202, 138, 4, 0.9);
+        }
+
+        /* Little paragraph superscript pill */
+        .para-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 6px;
+            padding: 1px 6px;
+            font-size: 11px;
+            font-weight: 600;
+            line-height: 1.3;
+            vertical-align: super;
+            border-radius: 999px;
+            background-color: rgba(148, 163, 184, 0.16);
+            color: #64748b;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            user-select: none;
+        }
+        .dark .para-badge {
+            background-color: rgba(255, 255, 255, 0.08);
+            color: #94a3b8;
+            border-color: rgba(255, 255, 255, 0.14);
+        }
+
+        /* Glassmorphism Dock */
+        .glass-panel {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        /* Strict Screen Separation */
+        .screen-view {
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .screen-hidden {
+            display: none !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Bottom Sheet Modal Animation */
+        @keyframes slideUpModal {
+            from {
+                transform: translateY(100%);
+                opacity: 0.6;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        .bottom-sheet-enter {
+            animation: slideUpModal 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body class="bg-studio-50 text-studio-900 dark:bg-studio-950 dark:text-studio-100 bg-texture antialiased selection:bg-studio-300 dark:selection:bg-studio-700">
+
+    <!-- Hidden File Input for PDF / DOCX / TXT -->
+    <input type="file" id="fileInput" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" class="hidden" />
+    <!-- Hidden File Input for JSON Backup Restore -->
+    <input type="file" id="backupFileInput" accept=".json,application/json" class="hidden" />
+
+    <!-- ===================================================================== -->
+    <!-- SCREEN 1: MAIN LIBRARY / HISTORY SCREEN                               -->
+    <!-- ===================================================================== -->
+    <section id="libraryScreen" class="screen-view fixed inset-0 flex flex-col z-10">
+
+        <!-- Header -->
+        <header class="w-full px-4 sm:px-8 h-16 flex items-center justify-between gap-2 border-b border-studio-200/80 dark:border-white/[0.06] glass-panel bg-studio-50/75 dark:bg-studio-950/75 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-studio-900 dark:bg-studio-100 flex items-center justify-center shadow-sm shrink-0">
+                    <svg class="w-4 h-4 text-studio-50 dark:text-studio-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                        <path d="M4 10v4" />
+                        <path d="M8 6v12" />
+                        <path d="M12 4v16" />
+                        <path d="M16 7v10" />
+                        <path d="M20 11v2" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm sm:text-base font-semibold tracking-tight leading-none truncate">Auto-Reader</h1>
+                    <p class="text-[11px] text-studio-500 dark:text-studio-400 mt-0.5 tracking-wide truncate hidden sm:block">Bibliothèque & Synthèse Vocale</p>
+                </div>
+            </div>
+
+            <!-- Right Action Buttons: Install App + Share + Save/Load + Theme -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Install Web App / Phone Shortcut Button -->
+                <button id="installAppBtn" type="button" title="Installer sur l’écran d’accueil" aria-label="Créer un raccourci d’application"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+                        <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                        <line x1="12" y1="7" x2="12" y2="13"></line>
+                        <polyline points="9 10 12 13 15 10"></polyline>
+                    </svg>
+                </button>
+
+                <!-- Share Button -->
+                <button id="shareAppBtn" type="button" title="Partager la page" aria-label="Partager le lien"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                    </svg>
+                </button>
+
+                <!-- Note / Save & Load Button -->
+                <button id="backupModalBtn" type="button" title="Sauvegarder / Charger (.json)" aria-label="Sauvegarder ou charger les données"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                        <line x1="10" y1="9" x2="8" y2="9"></line>
+                    </svg>
+                </button>
+
+                <!-- Theme Toggle Button -->
+                <button id="themeToggleMain" type="button" aria-label="Basculer le thème"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors">
+                    <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main History List Container -->
+        <main class="flex-1 overflow-y-auto studio-scroll px-5 sm:px-8 py-6 sm:py-8 pb-28">
+            <div class="max-w-5xl mx-auto">
+                <div class="flex items-end justify-between mb-6">
+                    <div>
+                        <h2 class="text-xs font-semibold uppercase tracking-[0.14em] text-studio-500 dark:text-studio-400">Récents</h2>
+                        <p class="text-lg sm:text-xl font-medium tracking-tight mt-1">Documents importés</p>
+                    </div>
+                    <span id="historyCount" class="text-xs font-medium text-studio-500 dark:text-studio-400 tabular-nums">0 document</span>
+                </div>
+
+                <!-- History Grid -->
+                <div id="historyGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden flex-col items-center justify-center text-center py-20 px-4 border border-dashed border-studio-300 dark:border-white/10 rounded-2xl">
+                    <svg class="w-10 h-10 text-studio-400 mb-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                    </svg>
+                    <p class="text-sm font-medium text-studio-700 dark:text-studio-200">Aucun document récent</p>
+                    <p class="text-xs text-studio-500 dark:text-studio-400 mt-1 max-w-xs">Appuyez sur le bouton + pour ajouter un texte ou importer un fichier.</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- Single Floating Professional (+) Button -->
+        <div class="fixed bottom-6 inset-x-0 flex justify-center pointer-events-none z-20">
+            <button id="addDocBtn" type="button" aria-label="Ajouter un document" title="Ajouter un texte ou importer un fichier"
+                class="pointer-events-auto w-14 h-14 rounded-2xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 flex items-center justify-center shadow-2xl shadow-black/25 dark:shadow-black/60 hover:scale-105 active:scale-95 transition-all">
+                <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+            </button>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- BOTTOM SHEET MODAL (Unified Add / Import / Paste)                     -->
+    <!-- ===================================================================== -->
+    <div id="addModal" class="fixed inset-0 z-40 hidden items-end justify-center bg-black/50 backdrop-blur-sm">
+        <div id="addModalSheet" class="w-full max-w-2xl rounded-t-3xl border-t border-x border-studio-200 dark:border-white/10 bg-white dark:bg-studio-900 shadow-2xl p-5 sm:p-6 pb-8 bottom-sheet-enter">
+            <div class="w-10 h-1 rounded-full bg-studio-300 dark:bg-white/20 mx-auto mb-5"></div>
+
+            <div class="flex items-center justify-between gap-3 mb-4">
+                <button id="cancelAddModalBtn" type="button" aria-label="Fermer" title="Fermer"
+                    class="w-10 h-10 rounded-xl border border-studio-200 dark:border-white/10 bg-studio-100/80 dark:bg-white/[0.05] hover:bg-red-500/15 hover:text-red-500 text-studio-600 dark:text-studio-300 flex items-center justify-center transition-colors shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm sm:text-base font-semibold truncate">Nouveau document</h3>
+                </div>
+
+                <button id="confirmAddModalBtn" type="button" aria-label="Confirmer et lire" title="Confirmer et ouvrir la lecture"
+                    class="w-10 h-10 rounded-xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 hover:opacity-90 active:scale-95 flex items-center justify-center shadow-md transition-all shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <input id="modalTitleInput" type="text" placeholder="Titre"
+                    class="w-full px-4 py-3 text-sm font-medium rounded-xl border border-studio-200 dark:border-white/10 bg-studio-50 dark:bg-studio-950 focus:outline-none focus:ring-2 focus:ring-studio-400" />
+
+                <textarea id="modalTextarea" rows="7" placeholder="Collez ou écrivez votre texte ici..."
+                    class="w-full px-4 py-3 text-sm rounded-xl border border-studio-200 dark:border-white/10 bg-studio-50 dark:bg-studio-950 focus:outline-none focus:ring-2 focus:ring-studio-400 resize-none studio-scroll"></textarea>
+            </div>
+
+            <div class="mt-3 flex items-center justify-between gap-2">
+                <span class="text-[11px] text-studio-500 dark:text-studio-400">Coller du texte ou importer un pdf, docx ou txt.</span>
+                <button id="modalImportFileBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-studio-200 dark:border-white/10 bg-studio-100/70 dark:bg-white/[0.05] hover:bg-studio-200/70 dark:hover:bg-white/[0.1] text-xs font-medium text-studio-700 dark:text-studio-200 transition-colors shrink-0">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Fichier</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CENTERED MODAL: SAVE / LOAD JSON BACKUP                               -->
+    <!-- ===================================================================== -->
+    <div id="backupModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div class="w-full max-w-sm rounded-2xl border border-studio-200 dark:border-white/10 bg-white dark:bg-studio-900 shadow-2xl p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-semibold">Sauvegarde / Chargement</h3>
+                <button id="closeBackupModal" type="button" aria-label="Fermer" class="p-1.5 rounded-lg hover:bg-studio-100 dark:hover:bg-white/10 text-studio-500">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p class="text-xs text-studio-500 dark:text-studio-400 leading-relaxed mb-5">
+                Exportez tous vos textes, PDF et Word importés dans un seul fichier <strong>.json</strong>, ou restaurez une sauvegarde sur un autre téléphone.
+            </p>
+            <div class="grid grid-cols-1 gap-2.5">
+                <button id="saveJsonBtn" type="button"
+                    class="flex items-center justify-center gap-2 w-full py-3 px-4 text-sm font-medium rounded-xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 hover:opacity-90 active:scale-[0.99] transition-all">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                        <polyline points="7 3 7 8 15 8"></polyline>
+                    </svg>
+                    <span>Save (Télécharger .json)</span>
+                </button>
+                <button id="loadJsonBtn" type="button"
+                    class="flex items-center justify-center gap-2 w-full py-3 px-4 text-sm font-medium rounded-xl border border-studio-200 dark:border-white/15 bg-studio-100/70 dark:bg-white/[0.05] hover:bg-studio-200/70 dark:hover:bg-white/[0.1] active:scale-[0.99] transition-all">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Load (Importer .json)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CENTERED MODAL: SHARE LINK                                            -->
+    <!-- ===================================================================== -->
+    <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div class="w-full max-w-sm rounded-2xl border border-studio-200 dark:border-white/10 bg-white dark:bg-studio-900 shadow-2xl p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-semibold">Partager la page</h3>
+                <button id="closeShareModal" type="button" aria-label="Fermer" class="p-1.5 rounded-lg hover:bg-studio-100 dark:hover:bg-white/10 text-studio-500">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p class="text-xs text-studio-500 dark:text-studio-400 mb-3">
+                Copiez le lien ci-dessous pour ouvrir l'app sur un autre appareil ou le partager.
+            </p>
+            <div class="flex items-center gap-2">
+                <input id="shareLinkInput" type="text" readonly
+                    class="flex-1 min-w-0 px-3 py-2.5 text-xs rounded-xl border border-studio-200 dark:border-white/10 bg-studio-50 dark:bg-studio-950 text-studio-700 dark:text-studio-200 focus:outline-none truncate" />
+                <button id="copyShareLinkBtn" type="button"
+                    class="px-4 py-2.5 rounded-xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 text-xs font-semibold hover:opacity-90 active:scale-95 transition-all shrink-0">
+                    Copier
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CENTERED MODAL: INSTALL WEB APP INSTRUCTIONS                          -->
+    <!-- ===================================================================== -->
+    <div id="installModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+        <div class="w-full max-w-sm rounded-2xl border border-studio-200 dark:border-white/10 bg-white dark:bg-studio-900 shadow-2xl p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-semibold">Ajouter à l’écran d’accueil</h3>
+                <button id="closeInstallModal" type="button" aria-label="Fermer" class="p-1.5 rounded-lg hover:bg-studio-100 dark:hover:bg-white/10 text-studio-500">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="text-xs text-studio-600 dark:text-studio-300 space-y-2.5 leading-relaxed mb-5">
+                <p>Pour installer <strong>My Reader</strong> comme une application sur votre téléphone :</p>
+                <div class="p-3 rounded-xl bg-studio-100/80 dark:bg-white/[0.04] border border-studio-200/80 dark:border-white/10 space-y-1">
+                    <p class="font-semibold text-studio-900 dark:text-studio-100">Android (Chrome / Edge)</p>
+                    <p>Menu <strong>⋮</strong> → <strong>Ajouter à l’écran d’accueil</strong> ou <strong>Installer l’application</strong>.</p>
+                </div>
+                <div class="p-3 rounded-xl bg-studio-100/80 dark:bg-white/[0.04] border border-studio-200/80 dark:border-white/10 space-y-1">
+                    <p class="font-semibold text-studio-900 dark:text-studio-100">iPhone (Safari)</p>
+                    <p>Icône <strong>Partager</strong> → <strong>Sur l’écran d’accueil</strong>.</p>
+                </div>
+            </div>
+            <button id="closeInstallModalBtn" type="button"
+                class="w-full py-2.5 rounded-xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 text-sm font-medium hover:opacity-90 transition-opacity">
+                Compris
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SCREEN 2: READER SCREEN (STRICTLY SEPARATED FROM MAIN SCREEN)         -->
+    <!-- ===================================================================== -->
+    <section id="readerScreen" class="screen-view screen-hidden fixed inset-0 flex flex-col z-30 bg-studio-50 dark:bg-studio-950 bg-texture">
+
+        <!-- Reader Header -->
+        <header class="w-full px-3 sm:px-6 h-16 flex items-center justify-between gap-2 border-b border-studio-200/80 dark:border-white/[0.06] glass-panel bg-studio-50/80 dark:bg-studio-950/80 shrink-0 z-30 overflow-hidden">
+            <!-- Left: Close (X) + Editable Doc Title + Language + Zoom + Repeat -->
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                <button id="closeReaderBtn" type="button" aria-label="Fermer le lecteur"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.09] text-studio-700 dark:text-studio-200 transition-colors shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <div class="min-w-0 flex-1 hidden sm:block">
+                    <input id="readerDocTitleInput" type="text" aria-label="Titre du document"
+                        class="w-full max-w-[260px] md:max-w-[340px] text-sm font-semibold bg-transparent border border-transparent hover:border-studio-300 dark:hover:border-white/15 focus:border-studio-400 dark:focus:border-white/30 rounded-lg px-1.5 py-0.5 truncate focus:outline-none transition-colors" />
+                    <div class="flex items-center gap-2 px-1.5 mt-0.5">
+                        <select id="languageSelect" aria-label="Langue de lecture"
+                            class="text-[11px] bg-transparent text-studio-500 dark:text-studio-400 hover:text-studio-900 dark:hover:text-studio-100 focus:outline-none cursor-pointer font-medium">
+                            <option value="fr-FR" class="dark:bg-studio-900">Français (FR)</option>
+                            <option value="en-US" class="dark:bg-studio-900">English (US)</option>
+                            <option value="en-GB" class="dark:bg-studio-900">English (UK)</option>
+                            <option value="es-ES" class="dark:bg-studio-900">Español (ES)</option>
+                            <option value="de-DE" class="dark:bg-studio-900">Deutsch (DE)</option>
+                            <option value="it-IT" class="dark:bg-studio-900">Italiano (IT)</option>
+                            <option value="pt-PT" class="dark:bg-studio-900">Português (PT)</option>
+                            <option value="id-ID" class="dark:bg-studio-900">Indonesia (ID)</option>
+                        </select>
+
+                        <span class="w-px h-3 bg-studio-300 dark:bg-white/15"></span>
+
+                        <!-- Zoom Out / Zoom In Icons (Desktop) -->
+                        <div class="flex items-center gap-0.5">
+                            <button id="zoomOutBtn" type="button" title="Réduire le texte" aria-label="Zoom arrière"
+                                class="p-1 rounded-md text-studio-500 dark:text-studio-400 hover:text-studio-900 dark:hover:text-studio-100 hover:bg-studio-200/60 dark:hover:bg-white/10 transition-colors">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                    <line x1="8" y1="11" x2="14" y2="11"></line>
+                                </svg>
+                            </button>
+                            <span id="zoomLabel" class="text-[10px] font-medium text-studio-500 dark:text-studio-400 tabular-nums min-w-[30px] text-center">100%</span>
+                            <button id="zoomInBtn" type="button" title="Agrandir le texte" aria-label="Zoom avant"
+                                class="p-1 rounded-md text-studio-500 dark:text-studio-400 hover:text-studio-900 dark:hover:text-studio-100 hover:bg-studio-200/60 dark:hover:bg-white/10 transition-colors">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                    <line x1="11" y1="8" x2="11" y2="14"></line>
+                                    <line x1="8" y1="11" x2="14" y2="11"></line>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <span class="w-px h-3 bg-studio-300 dark:bg-white/15"></span>
+
+                        <!-- Repeat Toggle Button (Desktop) -->
+                        <button id="repeatBtn" type="button" title="Répétition infinie : OFF" aria-label="Activer ou désactiver la répétition"
+                            class="flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold text-studio-500 dark:text-studio-400 hover:text-studio-900 dark:hover:text-studio-100 hover:bg-studio-200/60 dark:hover:bg-white/10 transition-colors">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="17 1 21 5 17 9"></polyline>
+                                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                                <polyline points="7 23 3 19 7 15"></polyline>
+                                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                            </svg>
+                            <span id="repeatLabel">OFF</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Inline Search + Download TXT + Theme -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0 max-w-[calc(100%-52px)]">
+                <!-- Expandable Search Bar -->
+                <div id="searchBarWrap" class="hidden items-center gap-1 bg-white dark:bg-white/[0.06] border border-studio-300 dark:border-white/15 rounded-xl px-2 h-10 min-w-0 max-w-[160px] sm:max-w-[260px] shrink">
+                    <input id="searchInput" type="text" placeholder="Rechercher..."
+                        class="w-full min-w-0 bg-transparent text-xs sm:text-sm focus:outline-none placeholder:text-studio-400" />
+                    <span id="searchCounter" class="text-[11px] text-studio-500 dark:text-studio-400 tabular-nums whitespace-nowrap shrink-0 hidden">0/0</span>
+                    <button id="searchPrevBtn" type="button" aria-label="Résultat précédent" class="p-1 rounded-lg hover:bg-studio-100 dark:hover:bg-white/10 text-studio-600 dark:text-studio-300 shrink-0 hidden">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="18 15 12 9 6 15"></polyline>
+                        </svg>
+                    </button>
+                    <button id="searchNextBtn" type="button" aria-label="Résultat suivant" class="p-1 rounded-lg hover:bg-studio-100 dark:hover:bg-white/10 text-studio-600 dark:text-studio-300 shrink-0 hidden">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Search Toggle Icon -->
+                <button id="searchToggleBtn" type="button" aria-label="Rechercher dans le texte"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.09] text-studio-700 dark:text-studio-200 transition-colors shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </button>
+
+                <!-- Download TXT Icon -->
+                <button id="readerDownloadBtn" type="button" title="Télécharger en .txt" aria-label="Télécharger le texte en .txt"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.09] text-studio-700 dark:text-studio-200 transition-colors shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                </button>
+
+                <!-- Theme Toggle Icon -->
+                <button id="themeToggleReader" type="button" aria-label="Basculer le thème"
+                    class="p-2.5 rounded-xl border border-studio-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:bg-studio-100 dark:hover:bg-white/[0.09] text-studio-700 dark:text-studio-200 transition-colors shrink-0">
+                    <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Mobile Editable Title Strip + Language + Zoom + Repeat -->
+        <div class="sm:hidden px-3 py-2 border-b border-studio-200/60 dark:border-white/[0.05] bg-studio-50/70 dark:bg-studio-950/70 flex items-center justify-between gap-2 shrink-0">
+            <input id="readerDocTitleInputMobile" type="text" aria-label="Titre du document"
+                class="flex-1 min-w-0 text-xs font-semibold bg-transparent border border-transparent focus:border-studio-400 rounded-md px-1.5 py-0.5 truncate focus:outline-none" />
+            <div class="flex items-center gap-1 shrink-0">
+                <select id="languageSelectMobile" aria-label="Langue de lecture"
+                    class="text-[11px] bg-transparent text-studio-500 dark:text-studio-400 focus:outline-none font-medium shrink-0">
+                    <option value="fr-FR" class="dark:bg-studio-900">FR</option>
+                    <option value="en-US" class="dark:bg-studio-900">EN-US</option>
+                    <option value="en-GB" class="dark:bg-studio-900">EN-UK</option>
+                    <option value="es-ES" class="dark:bg-studio-900">ES</option>
+                    <option value="de-DE" class="dark:bg-studio-900">DE</option>
+                    <option value="it-IT" class="dark:bg-studio-900">IT</option>
+                    <option value="pt-PT" class="dark:bg-studio-900">PT</option>
+                    <option value="id-ID" class="dark:bg-studio-900">ID</option>
+                </select>
+                <span class="w-px h-3 bg-studio-300 dark:bg-white/15"></span>
+                <button id="zoomOutBtnMobile" type="button" aria-label="Zoom arrière"
+                    class="p-1 rounded-md text-studio-600 dark:text-studio-300 hover:bg-studio-200/60 dark:hover:bg-white/10">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        <line x1="8" y1="11" x2="14" y2="11"></line>
+                    </svg>
+                </button>
+                <button id="zoomInBtnMobile" type="button" aria-label="Zoom avant"
+                    class="p-1 rounded-md text-studio-600 dark:text-studio-300 hover:bg-studio-200/60 dark:hover:bg-white/10">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        <line x1="11" y1="8" x2="11" y2="14"></line>
+                        <line x1="8" y1="11" x2="14" y2="11"></line>
+                    </svg>
+                </button>
+                <span class="w-px h-3 bg-studio-300 dark:bg-white/15"></span>
+                <button id="repeatBtnMobile" type="button" title="Répétition" aria-label="Répétition"
+                    class="p-1 rounded-md text-studio-500 dark:text-studio-400 hover:bg-studio-200/60 dark:hover:bg-white/10 transition-colors">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="17 1 21 5 17 9"></polyline>
+                        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                        <polyline points="7 23 3 19 7 15"></polyline>
+                        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center: Reading Area -->
+        <div id="readerScrollArea" class="reader-container flex-1 overflow-y-auto studio-scroll px-6 sm:px-10 md:px-16 py-24 pb-44">
+            <div id="readerContent" class="max-w-3xl mx-auto space-y-8 leading-[1.68] font-normal tracking-[-0.012em] text-studio-800 dark:text-studio-100" style="font-size: 24px;"></div>
+        </div>
+
+        <!-- Bottom Floating Glassmorphic Controls Dock -->
+        <div class="fixed bottom-5 inset-x-4 flex justify-center z-30 pointer-events-none">
+            <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2.5 px-3 sm:px-4 py-2.5 rounded-2xl border border-studio-200/90 dark:border-white/[0.1] glass-panel bg-white/85 dark:bg-studio-900/85 shadow-2xl shadow-black/15 dark:shadow-black/50">
+
+                <button id="prevParaBtn" type="button" title="Paragraphe précédent" aria-label="Paragraphe précédent"
+                    class="p-2.5 sm:p-3 rounded-xl hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-600 dark:text-studio-300 transition-colors active:scale-95">
+                    <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="11 17 6 12 11 7"></polyline>
+                        <polyline points="18 17 13 12 18 7"></polyline>
+                    </svg>
+                </button>
+
+                <button id="prevSentenceBtn" type="button" title="Phrase précédente" aria-label="Phrase précédente"
+                    class="p-2.5 sm:p-3 rounded-xl hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors active:scale-95">
+                    <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </button>
+
+                <button id="playPauseBtn" type="button" title="Lecture / Pause" aria-label="Lecture ou Pause"
+                    class="mx-1 w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-studio-900 text-studio-50 dark:bg-studio-100 dark:text-studio-950 flex items-center justify-center shadow-lg hover:opacity-90 active:scale-95 transition-all">
+                    <svg id="playIcon" class="w-5 h-5 sm:w-6 sm:h-6 translate-x-0.5" viewBox="0 0 24 24" fill="currentColor">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <svg id="pauseIcon" class="w-5 h-5 sm:w-6 sm:h-6 hidden" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                    </svg>
+                </button>
+
+                <button id="nextSentenceBtn" type="button" title="Phrase suivante" aria-label="Phrase suivante"
+                    class="p-2.5 sm:p-3 rounded-xl hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-700 dark:text-studio-200 transition-colors active:scale-95">
+                    <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                </button>
+
+                <button id="nextParaBtn" type="button" title="Paragraphe suivant" aria-label="Paragraphe suivant"
+                    class="p-2.5 sm:p-3 rounded-xl hover:bg-studio-100 dark:hover:bg-white/[0.08] text-studio-600 dark:text-studio-300 transition-colors active:scale-95">
+                    <svg class="w-4 h-4 sm:w-[18px] sm:h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="13 17 18 12 13 7"></polyline>
+                        <polyline points="6 17 11 12 6 7"></polyline>
+                    </svg>
+                </button>
+
+                <div class="w-px h-6 bg-studio-200 dark:bg-white/10 mx-1"></div>
+
+                <button id="speedBtn" type="button" title="Vitesse de lecture" aria-label="Changer la vitesse"
+                    class="flex items-center gap-1.5 px-3 h-10 rounded-xl border border-studio-200 dark:border-white/10 bg-studio-100/80 dark:bg-white/[0.06] hover:bg-studio-200/80 dark:hover:bg-white/[0.12] text-studio-900 dark:text-studio-100 text-xs font-semibold tabular-nums transition-all active:scale-95 min-w-[66px] justify-center">
+                    <svg id="speedIcon" class="w-3.5 h-3.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 14l4-4"></path>
+                        <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+                    </svg>
+                    <span id="speedLabel">×1</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TOAST NOTIFICATION                                                    -->
+    <!-- ===================================================================== -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 transition-all duration-300 translate-y-[-8px]">
+        <div class="px-4 py-2.5 rounded-xl bg-studio-900/95 text-studio-50 dark:bg-studio-100/95 dark:text-studio-950 text-xs font-medium shadow-xl border border-white/10 whitespace-nowrap" id="toastMsg">
+            Message
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- APPLICATION LOGIC                                                     -->
+    <!-- ===================================================================== -->
+    <script>
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // Dynamic Web App Manifest for Home Screen Shortcut / PWA Install
+        (function injectManifest() {
+            const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#090d16"/><g stroke="#f8fafc" stroke-width="34" stroke-linecap="round"><line x1="128" y1="220" x2="128" y2="292"/><line x1="192" y1="156" x2="192" y2="356"/><line x1="256" y1="112" x2="256" y2="400"/><line x1="320" y1="168" x2="320" y2="344"/><line x1="384" y1="228" x2="384" y2="284"/></g></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+            const manifest = {
+                name: 'Lecteur Studio',
+                short_name: 'Lecteur Studio',
+                description: 'Bibliothèque & Synthèse Vocale',
+                start_url: window.location.href,
+                display: 'standalone',
+                background_color: '#090d16',
+                theme_color: '#090d16',
+                icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = URL.createObjectURL(blob);
+            document.head.appendChild(link);
+        })();
+
+        const STORAGE_KEY = 'lecteur_studio_history_v1';
+        const THEME_KEY = 'lecteur_studio_theme';
+        const PASTE_COUNT_KEY = 'lecteur_studio_paste_count';
+        const ZOOM_KEY = 'lecteur_studio_zoom_px';
+        const REPEAT_KEY = 'lecteur_studio_repeat';
+        const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3];
+        const SUPERSCRIPTS = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+        const BASE_FONT_SIZE = 24;
+        const MIN_FONT_SIZE = 14;
+        const MAX_FONT_SIZE = 44;
+        const FONT_STEP = 2;
+
+        function toSuperscript(num) {
+            return String(num).split('').map(d => SUPERSCRIPTS[Number(d)] || d).join('');
+        }
+
+        const DEFAULT_DOCS = [
+            {
+                id: 'demo-fr',
+                title: 'L’architecture du silence',
+                type: 'TXT',
+                date: new Date().toISOString(),
+                lang: 'fr-FR',
+                content: `La lecture moderne mérite un espace calme, dépourvu de distractions inutiles. Dans un monde saturé de notifications, offrir à ses yeux et à son esprit une interface épurée devient un luxe essentiel.\n\nLorsque vous lancez la lecture vocale, chaque phrase s’illumine avec précision tandis que le reste du texte s’efface doucement dans un flou subtil. Ce contraste dirige naturellement votre attention sur l’idée en cours, comme les paroles d’une composition musicale.\n\nVous pouvez à tout moment mettre en pause ou faire défiler le texte pour retrouver une clarté totale. Un simple clic sur n’importe quel mot replace le curseur instantanément pour reprendre la lecture exactement où vous le souhaitez.`
+            },
+            {
+                id: 'demo-en',
+                title: 'Design Principles for Calm Software',
+                type: 'TXT',
+                date: new Date(Date.now() - 86400000).toISOString(),
+                lang: 'en-US',
+                content: `Great tools recede into the background. Rather than competing for attention with vivid colors or cluttered menus, calm software relies on hierarchy, typography, and restrained motion to guide the reader.\n\nAudio reading transforms how we absorb long-form essays, research papers, and technical documentation. By pairing synchronized word highlighting with soft peripheral blur, comprehension stays effortless even at higher playback speeds.\n\nTap any word while paused to reposition your reading cursor immediately. Switch seamlessly between light and dark studio themes depending on your environment.`
+            }
+        ];
+
+        let state = {
+            history: [],
+            activeDoc: null,
+            paragraphs: [],
+            flatSentences: [],
+            flatWords: [],
+            currentSentenceIdx: 0,
+            currentWordIdx: 0,
+            isPlaying: false,
+            speedIdx: 1,
+            fontSize: BASE_FONT_SIZE,
+            repeatEnabled: false,
+            deferredInstallPrompt: null,
+            scrubTimer: null,
+            searchMatches: [],
+            searchCurrentIdx: -1,
+            utterance: null,
+            voices: [],
+            fallbackTimer: null,
+            boundaryFired: false
+        };
+
+        const els = {
+            libraryScreen: document.getElementById('libraryScreen'),
+            readerScreen: document.getElementById('readerScreen'),
+            historyGrid: document.getElementById('historyGrid'),
+            historyCount: document.getElementById('historyCount'),
+            emptyState: document.getElementById('emptyState'),
+            fileInput: document.getElementById('fileInput'),
+            backupFileInput: document.getElementById('backupFileInput'),
+            addDocBtn: document.getElementById('addDocBtn'),
+            addModal: document.getElementById('addModal'),
+            cancelAddModalBtn: document.getElementById('cancelAddModalBtn'),
+            confirmAddModalBtn: document.getElementById('confirmAddModalBtn'),
+            modalTitleInput: document.getElementById('modalTitleInput'),
+            modalTextarea: document.getElementById('modalTextarea'),
+            modalImportFileBtn: document.getElementById('modalImportFileBtn'),
+            // New Header Buttons & Modals
+            installAppBtn: document.getElementById('installAppBtn'),
+            installModal: document.getElementById('installModal'),
+            closeInstallModal: document.getElementById('closeInstallModal'),
+            closeInstallModalBtn: document.getElementById('closeInstallModalBtn'),
+            shareAppBtn: document.getElementById('shareAppBtn'),
+            shareModal: document.getElementById('shareModal'),
+            closeShareModal: document.getElementById('closeShareModal'),
+            shareLinkInput: document.getElementById('shareLinkInput'),
+            copyShareLinkBtn: document.getElementById('copyShareLinkBtn'),
+            backupModalBtn: document.getElementById('backupModalBtn'),
+            backupModal: document.getElementById('backupModal'),
+            closeBackupModal: document.getElementById('closeBackupModal'),
+            saveJsonBtn: document.getElementById('saveJsonBtn'),
+            loadJsonBtn: document.getElementById('loadJsonBtn'),
+            themeToggleMain: document.getElementById('themeToggleMain'),
+            themeToggleReader: document.getElementById('themeToggleReader'),
+            closeReaderBtn: document.getElementById('closeReaderBtn'),
+            readerDocTitleInput: document.getElementById('readerDocTitleInput'),
+            readerDocTitleInputMobile: document.getElementById('readerDocTitleInputMobile'),
+            languageSelect: document.getElementById('languageSelect'),
+            languageSelectMobile: document.getElementById('languageSelectMobile'),
+            zoomOutBtn: document.getElementById('zoomOutBtn'),
+            zoomInBtn: document.getElementById('zoomInBtn'),
+            zoomLabel: document.getElementById('zoomLabel'),
+            zoomOutBtnMobile: document.getElementById('zoomOutBtnMobile'),
+            zoomInBtnMobile: document.getElementById('zoomInBtnMobile'),
+            repeatBtn: document.getElementById('repeatBtn'),
+            repeatLabel: document.getElementById('repeatLabel'),
+            repeatBtnMobile: document.getElementById('repeatBtnMobile'),
+            readerScrollArea: document.getElementById('readerScrollArea'),
+            readerContent: document.getElementById('readerContent'),
+            playPauseBtn: document.getElementById('playPauseBtn'),
+            playIcon: document.getElementById('playIcon'),
+            pauseIcon: document.getElementById('pauseIcon'),
+            prevSentenceBtn: document.getElementById('prevSentenceBtn'),
+            nextSentenceBtn: document.getElementById('nextSentenceBtn'),
+            prevParaBtn: document.getElementById('prevParaBtn'),
+            nextParaBtn: document.getElementById('nextParaBtn'),
+            speedBtn: document.getElementById('speedBtn'),
+            speedLabel: document.getElementById('speedLabel'),
+            searchToggleBtn: document.getElementById('searchToggleBtn'),
+            searchBarWrap: document.getElementById('searchBarWrap'),
+            searchInput: document.getElementById('searchInput'),
+            searchCounter: document.getElementById('searchCounter'),
+            searchPrevBtn: document.getElementById('searchPrevBtn'),
+            searchNextBtn: document.getElementById('searchNextBtn'),
+            readerDownloadBtn: document.getElementById('readerDownloadBtn'),
+            toast: document.getElementById('toast'),
+            toastMsg: document.getElementById('toastMsg')
+        };
+
+        let toastTimeout = null;
+        function showToast(msg) {
+            els.toastMsg.textContent = msg;
+            els.toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+            els.toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                els.toast.classList.add('opacity-0', 'translate-y-[-8px]');
+                els.toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 3000);
+        }
+
+        function initTheme() {
+            const saved = localStorage.getItem(THEME_KEY);
+            if (saved === 'light') {
+                document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
+            }
+        }
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        }
+
+        function initZoom() {
+            const saved = Number(localStorage.getItem(ZOOM_KEY));
+            if (saved && saved >= MIN_FONT_SIZE && saved <= MAX_FONT_SIZE) {
+                state.fontSize = saved;
+            }
+            applyZoom();
+        }
+        function applyZoom() {
+            els.readerContent.style.fontSize = `${state.fontSize}px`;
+            const pct = Math.round((state.fontSize / BASE_FONT_SIZE) * 100);
+            if (els.zoomLabel) els.zoomLabel.textContent = `${pct}%`;
+            localStorage.setItem(ZOOM_KEY, String(state.fontSize));
+        }
+        function zoomIn() {
+            if (state.fontSize < MAX_FONT_SIZE) {
+                state.fontSize = Math.min(MAX_FONT_SIZE, state.fontSize + FONT_STEP);
+                applyZoom();
+            }
+        }
+        function zoomOut() {
+            if (state.fontSize > MIN_FONT_SIZE) {
+                state.fontSize = Math.max(MIN_FONT_SIZE, state.fontSize - FONT_STEP);
+                applyZoom();
+            }
+        }
+
+        // Repeat (Loop) feature
+        function initRepeat() {
+            state.repeatEnabled = localStorage.getItem(REPEAT_KEY) === 'true';
+            updateRepeatUI();
+        }
+        function toggleRepeat() {
+            state.repeatEnabled = !state.repeatEnabled;
+            localStorage.setItem(REPEAT_KEY, String(state.repeatEnabled));
+            updateRepeatUI();
+            showToast(state.repeatEnabled ? 'Répétition en boucle activée' : 'Répétition désactivée');
+        }
+        function updateRepeatUI() {
+            const on = state.repeatEnabled;
+            els.repeatLabel.textContent = on ? 'ON' : 'OFF';
+            els.repeatBtn.title = `Répétition infinie : ${on ? 'ON' : 'OFF'}`;
+            els.repeatBtn.classList.toggle('bg-studio-900', on);
+            els.repeatBtn.classList.toggle('text-studio-50', on);
+            els.repeatBtn.classList.toggle('dark:bg-studio-100', on);
+            els.repeatBtn.classList.toggle('dark:text-studio-950', on);
+            els.repeatBtn.classList.toggle('text-studio-500', !on);
+            els.repeatBtn.classList.toggle('dark:text-studio-400', !on);
+
+            els.repeatBtnMobile.classList.toggle('bg-studio-900', on);
+            els.repeatBtnMobile.classList.toggle('text-studio-50', on);
+            els.repeatBtnMobile.classList.toggle('dark:bg-studio-100', on);
+            els.repeatBtnMobile.classList.toggle('dark:text-studio-950', on);
+            els.repeatBtnMobile.classList.toggle('text-studio-500', !on);
+            els.repeatBtnMobile.classList.toggle('dark:text-studio-400', !on);
+        }
+
+        // Save / Load JSON Backup
+        function openBackupModal() {
+            els.backupModal.classList.remove('hidden');
+            els.backupModal.classList.add('flex');
+        }
+        function closeBackupModal() {
+            els.backupModal.classList.add('hidden');
+            els.backupModal.classList.remove('flex');
+        }
+        function exportBackupJson() {
+            const payload = {
+                app: 'Lecteur Studio',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                history: state.history,
+                pasteCount: Number(localStorage.getItem(PASTE_COUNT_KEY) || 0),
+                theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+                fontSize: state.fontSize,
+                repeatEnabled: state.repeatEnabled
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `lecteur-studio-backup-${dateStr}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            closeBackupModal();
+            showToast('Sauvegarde .json téléchargée');
+        }
+        async function importBackupJson(e) {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const data = JSON.parse(text);
+                if (!data || !Array.isArray(data.history)) {
+                    throw new Error('Format invalide');
+                }
+                state.history = data.history;
+                saveHistory();
+                if (typeof data.pasteCount === 'number') {
+                    localStorage.setItem(PASTE_COUNT_KEY, String(data.pasteCount));
+                }
+                if (data.theme === 'light') {
+                    document.documentElement.classList.remove('dark');
+                    localStorage.setItem(THEME_KEY, 'light');
+                } else if (data.theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                    localStorage.setItem(THEME_KEY, 'dark');
+                }
+                if (typeof data.fontSize === 'number' && data.fontSize >= MIN_FONT_SIZE && data.fontSize <= MAX_FONT_SIZE) {
+                    state.fontSize = data.fontSize;
+                    applyZoom();
+                }
+                if (typeof data.repeatEnabled === 'boolean') {
+                    state.repeatEnabled = data.repeatEnabled;
+                    localStorage.setItem(REPEAT_KEY, String(state.repeatEnabled));
+                    updateRepeatUI();
+                }
+                renderHistory();
+                closeBackupModal();
+                showToast(`${state.history.length} document(s) restauré(s) !`);
+            } catch (err) {
+                console.error(err);
+                showToast('Fichier .json invalide ou corrompu');
+            }
+        }
+
+        // Share Modal
+        function openShareModal() {
+            els.shareLinkInput.value = window.location.href;
+            els.shareModal.classList.remove('hidden');
+            els.shareModal.classList.add('flex');
+        }
+        function closeShareModal() {
+            els.shareModal.classList.add('hidden');
+            els.shareModal.classList.remove('flex');
+        }
+        async function copyShareLink() {
+            const url = els.shareLinkInput.value;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(url);
+                } else {
+                    els.shareLinkInput.select();
+                    document.execCommand('copy');
+                }
+                showToast('Lien copié dans le presse-papiers !');
+                closeShareModal();
+            } catch {
+                els.shareLinkInput.select();
+                showToast('Sélectionnez et copiez le lien');
+            }
+        }
+
+        // Install Web App / Shortcut
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            state.deferredInstallPrompt = e;
+        });
+        function openInstallModal() {
+            els.installModal.classList.remove('hidden');
+            els.installModal.classList.add('flex');
+        }
+        function closeInstallModal() {
+            els.installModal.classList.add('hidden');
+            els.installModal.classList.remove('flex');
+        }
+        async function handleInstallClick() {
+            if (state.deferredInstallPrompt) {
+                state.deferredInstallPrompt.prompt();
+                const { outcome } = await state.deferredInstallPrompt.userChoice;
+                state.deferredInstallPrompt = null;
+                if (outcome === 'accepted') {
+                    showToast('Application ajoutée à l’écran d’accueil !');
+                }
+            } else {
+                openInstallModal();
+            }
+        }
+
+        function loadHistory() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        state.history = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('Could not read localStorage', e);
+            }
+            state.history = [...DEFAULT_DOCS];
+            saveHistory();
+        }
+        function saveHistory() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(0, 30)));
+            } catch (e) {
+                console.warn('Could not save history', e);
+            }
+        }
+
+        function getNextAutoTextTitle() {
+            let count = Number(localStorage.getItem(PASTE_COUNT_KEY) || 0) + 1;
+            localStorage.setItem(PASTE_COUNT_KEY, String(count));
+            return `Text ${count}`;
+        }
+
+        function countWords(text) {
+            return (text.trim().match(/\S+/g) || []).length;
+        }
+        function estimateReadMinutes(words) {
+            return Math.max(1, Math.round(words / 200));
+        }
+        function formatDate(iso) {
+            try {
+                return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(iso));
+            } catch {
+                return 'Récent';
+            }
+        }
+        function detectLanguage(text) {
+            const sample = (' ' + text.slice(0, 1200).toLowerCase().replace(/[^a-zàâäéèêëîïôùûüçñáíóú]/g, ' ') + ' ');
+            const scores = {
+                'fr-FR': [' le ', ' la ', ' les ', ' des ', ' est ', ' une ', ' dans ', ' pour ', ' que ', ' avec ', ' sur ', ' vous '],
+                'en-US': [' the ', ' and ', ' that ', ' with ', ' for ', ' this ', ' from ', ' are ', ' have ', ' you '],
+                'es-ES': [' el ', ' la ', ' los ', ' las ', ' que ', ' para ', ' con ', ' una ', ' por ', ' del '],
+                'de-DE': [' der ', ' die ', ' das ', ' und ', ' ist ', ' mit ', ' für ', ' auf ', ' nicht '],
+                'it-IT': [' il ', ' la ', ' che ', ' per ', ' con ', ' una ', ' sono ', ' della '],
+                'pt-PT': [' o ', ' a ', ' os ', ' que ', ' para ', ' com ', ' uma ', ' não '],
+                'id-ID': [' yang ', ' dan ', ' di ', ' untuk ', ' dengan ', ' ini ', ' tidak ', ' dari ']
+            };
+            let bestLang = 'fr-FR';
+            let bestScore = 0;
+            for (const [lang, words] of Object.entries(scores)) {
+                let s = 0;
+                for (const w of words) {
+                    if (sample.includes(w)) s++;
+                }
+                if (s > bestScore) {
+                    bestScore = s;
+                    bestLang = lang;
+                }
+            }
+            return bestLang;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderHistory() {
+            els.historyGrid.innerHTML = '';
+            const count = state.history.length;
+            els.historyCount.textContent = `${count} document${count > 1 ? 's' : ''}`;
+
+            if (count === 0) {
+                els.emptyState.classList.remove('hidden');
+                els.emptyState.classList.add('flex');
+                return;
+            }
+            els.emptyState.classList.add('hidden');
+            els.emptyState.classList.remove('flex');
+
+            state.history.forEach(doc => {
+                const words = countWords(doc.content);
+                const mins = estimateReadMinutes(words);
+                const preview = doc.content.slice(0, 145).replace(/\s+/g, ' ').trim();
+
+                const card = document.createElement('div');
+                card.className = 'group relative flex flex-col justify-between p-5 rounded-2xl border border-studio-200 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.025] hover:bg-white dark:hover:bg-white/[0.05] hover:border-studio-300 dark:hover:border-white/20 transition-all cursor-pointer shadow-sm';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-start justify-between gap-3 mb-2.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold tracking-wider uppercase border border-studio-200 dark:border-white/10 bg-studio-100 dark:bg-white/[0.06] text-studio-700 dark:text-studio-300">${doc.type || 'TXT'}</span>
+                            <div class="flex items-center gap-1">
+                                <button type="button" data-action="download" data-id="${doc.id}" title="Télécharger en .txt"
+                                    class="p-2 rounded-lg text-studio-500 hover:text-studio-900 dark:hover:text-studio-100 hover:bg-studio-100 dark:hover:bg-white/10 transition-colors">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7 10 12 15 17 10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                </button>
+                                <button type="button" data-action="delete" data-id="${doc.id}" title="Supprimer"
+                                    class="p-2 rounded-lg text-studio-400 hover:text-red-500 hover:bg-studio-100 dark:hover:bg-white/10 transition-colors">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="3 6 5 6 21 6"></polyline>
+                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                        <h3 class="text-base font-semibold tracking-tight text-studio-900 dark:text-studio-50 line-clamp-1">${escapeHtml(doc.title)}</h3>
+                        <p class="text-xs sm:text-[13px] text-studio-500 dark:text-studio-400 mt-1.5 line-clamp-2 leading-relaxed">${escapeHtml(preview)}…</p>
+                    </div>
+                    <div class="flex items-center justify-between mt-4 pt-3 border-t border-studio-100 dark:border-white/[0.06] text-[11px] text-studio-500 dark:text-studio-400 tabular-nums">
+                        <span>${formatDate(doc.date)}</span>
+                        <span>${words} mots · ~${mins} min</span>
+                    </div>
+                `;
+
+                card.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-action]');
+                    if (btn) {
+                        e.stopPropagation();
+                        const action = btn.dataset.action;
+                        if (action === 'delete') {
+                            deleteDoc(doc.id);
+                        } else if (action === 'download') {
+                            downloadTxt(doc);
+                        }
+                        return;
+                    }
+                    openReader(doc);
+                });
+
+                els.historyGrid.appendChild(card);
+            });
+        }
+
+        function deleteDoc(id) {
+            state.history = state.history.filter(d => d.id !== id);
+            saveHistory();
+            renderHistory();
+            showToast('Document supprimé de l’historique');
+        }
+
+        function addDocToHistory(title, content, type = 'TXT') {
+            const clean = content.trim();
+            if (!clean) {
+                showToast('Le document est vide');
+                return;
+            }
+            const doc = {
+                id: 'doc-' + Date.now(),
+                title: (title && title.trim()) ? title.trim() : getNextAutoTextTitle(),
+                type,
+                date: new Date().toISOString(),
+                lang: detectLanguage(clean),
+                content: clean
+            };
+            state.history.unshift(doc);
+            saveHistory();
+            renderHistory();
+            openReader(doc);
+        }
+
+        function updateActiveDocTitle(newTitle) {
+            if (!state.activeDoc) return;
+            const trimmed = newTitle.trim();
+            state.activeDoc.title = trimmed || state.activeDoc.title;
+            els.readerDocTitleInput.value = state.activeDoc.title;
+            els.readerDocTitleInputMobile.value = state.activeDoc.title;
+            const idx = state.history.findIndex(d => d.id === state.activeDoc.id);
+            if (idx !== -1) {
+                state.history[idx].title = state.activeDoc.title;
+                saveHistory();
+                renderHistory();
+            }
+        }
+
+        function downloadTxt(doc) {
+            if (!doc) return;
+            const blob = new Blob([doc.content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = doc.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'lecteur-studio';
+            a.href = url;
+            a.download = `${safeName}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Texte (.txt) téléchargé');
+        }
+
+        function openAddModal() {
+            els.modalTitleInput.value = '';
+            els.modalTextarea.value = '';
+            els.addModal.classList.remove('hidden');
+            els.addModal.classList.add('flex');
+            els.addDocBtn.classList.add('hidden');
+            setTimeout(() => els.modalTextarea.focus(), 60);
+        }
+        function closeAddModal() {
+            els.addModal.classList.add('hidden');
+            els.addModal.classList.remove('flex');
+            els.addDocBtn.classList.remove('hidden');
+        }
+
+        async function handleFileSelect(e) {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+
+            const name = file.name.replace(/\.[^/.]+$/, '');
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+
+            showToast(`Analyse de ${file.name}…`);
+
+            try {
+                let text = '';
+                if (ext === 'pdf') {
+                    if (!window.pdfjsLib) throw new Error('PDF.js indisponible');
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    const pages = [];
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const tc = await page.getTextContent();
+                        const pageText = tc.items.map(item => item.str).join(' ').replace(/\s+/g, ' ').trim();
+                        if (pageText) pages.push(pageText);
+                    }
+                    text = pages.join('\n\n');
+                } else if (ext === 'docx') {
+                    if (!window.mammoth) throw new Error('Mammoth.js indisponible');
+                    const arrayBuffer = await file.arrayBuffer();
+                    const result = await mammoth.extractRawText({ arrayBuffer });
+                    text = result.value || '';
+                } else {
+                    text = await file.text();
+                }
+
+                if (!text.trim()) {
+                    showToast('Aucun texte lisible trouvé dans ce fichier');
+                    return;
+                }
+
+                els.modalTitleInput.value = name;
+                els.modalTextarea.value = text.trim();
+                showToast('Fichier chargé — appuyez sur ✓ pour ouvrir');
+            } catch (err) {
+                console.error(err);
+                showToast('Erreur lors de la lecture du fichier');
+            }
+        }
+
+        function parseDocumentStructure(text) {
+            const rawParas = text
+                .replace(/\r\n/g, '\n')
+                .split(/\n\s*\n+/)
+                .map(p => p.trim())
+                .filter(Boolean);
+
+            const paragraphs = [];
+            const flatSentences = [];
+            let globalWordIdx = 0;
+
+            rawParas.forEach((paraText, pIdx) => {
+                const sentenceParts = paraText.match(/[^.!?\n]+[.!?]*\s*/g) || [paraText];
+                const sentences = [];
+
+                sentenceParts.forEach((sRaw) => {
+                    const sText = sRaw.trim();
+                    if (!sText) return;
+
+                    const words = [];
+                    const wordRegex = /\S+/g;
+                    let m;
+                    while ((m = wordRegex.exec(sText)) !== null) {
+                        words.push({
+                            text: m[0],
+                            charStart: m.index,
+                            charEnd: m.index + m[0].length,
+                            globalIdx: globalWordIdx++
+                        });
+                    }
+
+                    if (words.length > 0) {
+                        const sObj = {
+                            pIdx,
+                            sIdx: flatSentences.length,
+                            text: sText,
+                            words
+                        };
+                        sentences.push(sObj);
+                        flatSentences.push(sObj);
+                    }
+                });
+
+                if (sentences.length > 0) {
+                    paragraphs.push(sentences);
+                }
+            });
+
+            return { paragraphs, flatSentences };
+        }
+
+        function openReader(doc) {
+            stopSpeech();
+            state.activeDoc = doc;
+            els.readerDocTitleInput.value = doc.title;
+            els.readerDocTitleInputMobile.value = doc.title;
+
+            const lang = doc.lang || detectLanguage(doc.content);
+            els.languageSelect.value = lang;
+            els.languageSelectMobile.value = lang;
+
+            const parsed = parseDocumentStructure(doc.content);
+            state.paragraphs = parsed.paragraphs;
+            state.flatSentences = parsed.flatSentences;
+            state.flatWords = [];
+            state.currentSentenceIdx = 0;
+            state.currentWordIdx = 0;
+            clearSearch();
+
+            els.readerContent.innerHTML = '';
+            state.paragraphs.forEach((para, pIdx) => {
+                const pEl = document.createElement('p');
+                pEl.className = 'reader-paragraph';
+                pEl.dataset.pIdx = pIdx;
+
+                para.forEach((sObj) => {
+                    const sEl = document.createElement('span');
+                    sEl.className = 'reader-sentence';
+                    sEl.dataset.sIdx = sObj.sIdx;
+
+                    sObj.words.forEach((wObj, idxInSentence) => {
+                        const wEl = document.createElement('span');
+                        wEl.className = 'reader-word';
+                        wEl.textContent = wObj.text;
+                        wEl.dataset.sIdx = sObj.sIdx;
+                        wEl.dataset.wIdx = wObj.globalIdx;
+                        wEl.dataset.charStart = wObj.charStart;
+
+                        wEl.addEventListener('click', () => {
+                            jumpToWord(sObj.sIdx, wObj.globalIdx);
+                        });
+
+                        state.flatWords.push({ el: wEl, sIdx: sObj.sIdx, ...wObj });
+                        sEl.appendChild(wEl);
+                        if (idxInSentence < sObj.words.length - 1) {
+                            sEl.appendChild(document.createTextNode(' '));
+                        }
+                    });
+
+                    pEl.appendChild(sEl);
+                    pEl.appendChild(document.createTextNode(' '));
+                });
+
+                const badge = document.createElement('span');
+                badge.className = 'para-badge';
+                badge.textContent = toSuperscript(pIdx + 1);
+                badge.title = `Paragraphe ${pIdx + 1}`;
+                pEl.appendChild(badge);
+
+                els.readerContent.appendChild(pEl);
+            });
+
+            updateActiveHighlight(true);
+
+            els.libraryScreen.classList.add('screen-hidden');
+            els.readerScreen.classList.remove('screen-hidden');
+            els.readerScrollArea.scrollTop = 0;
+        }
+
+        function closeReader() {
+            stopSpeech();
+            els.readerScreen.classList.add('screen-hidden');
+            els.libraryScreen.classList.remove('screen-hidden');
+        }
+
+        function updateActiveHighlight(autoScroll = false) {
+            const currentSentence = state.flatSentences[state.currentSentenceIdx];
+            const activePIdx = currentSentence ? currentSentence.pIdx : 0;
+
+            const paragraphEls = els.readerContent.querySelectorAll('.reader-paragraph');
+            paragraphEls.forEach(el => {
+                const isActivePara = Number(el.dataset.pIdx) === activePIdx;
+                el.classList.toggle('is-active-paragraph', isActivePara);
+            });
+
+            const sentenceEls = els.readerContent.querySelectorAll('.reader-sentence');
+            sentenceEls.forEach(el => {
+                const isMatch = Number(el.dataset.sIdx) === state.currentSentenceIdx;
+                el.classList.toggle('is-active-sentence', isMatch);
+            });
+
+            const prevActive = els.readerContent.querySelector('.reader-word.is-active-word');
+            if (prevActive) prevActive.classList.remove('is-active-word');
+
+            const wObj = state.flatWords[state.currentWordIdx];
+            if (wObj && wObj.el) {
+                wObj.el.classList.add('is-active-word');
+                if (autoScroll && !els.readerScrollArea.classList.contains('is-scrubbing')) {
+                    wObj.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+
+        function jumpToWord(sIdx, globalWordIdx) {
+            const wasPlaying = state.isPlaying;
+            stopSpeech();
+            state.currentSentenceIdx = sIdx;
+            state.currentWordIdx = globalWordIdx;
+            updateActiveHighlight(false);
+            if (wasPlaying) {
+                speakCurrentSentence();
+            }
+        }
+
+        function loadVoices() {
+            if ('speechSynthesis' in window) {
+                state.voices = window.speechSynthesis.getVoices();
+            }
+        }
+
+        function pickVoice(lang) {
+            if (!state.voices.length) loadVoices();
+            const prefix = lang.split('-')[0].toLowerCase();
+            return state.voices.find(v => v.lang.toLowerCase() === lang.toLowerCase()) ||
+                   state.voices.find(v => v.lang.toLowerCase().startsWith(prefix)) ||
+                   null;
+        }
+
+        function clearFallbackTimer() {
+            if (state.fallbackTimer) {
+                clearTimeout(state.fallbackTimer);
+                state.fallbackTimer = null;
+            }
+        }
+
+        function setPlayingUI(playing) {
+            state.isPlaying = playing;
+            els.readerScrollArea.classList.toggle('is-playing', playing);
+            els.playIcon.classList.toggle('hidden', playing);
+            els.pauseIcon.classList.toggle('hidden', !playing);
+        }
+
+        function stopSpeech() {
+            clearFallbackTimer();
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            state.utterance = null;
+            setPlayingUI(false);
+        }
+
+        function scheduleFallbackWordStep(sObj, startIdxInSentence, rate) {
+            clearFallbackTimer();
+            let idx = startIdxInSentence;
+
+            function step() {
+                if (!state.isPlaying || state.boundaryFired) return;
+                if (idx >= sObj.words.length) return;
+
+                const w = sObj.words[idx];
+                state.currentWordIdx = w.globalIdx;
+                updateActiveHighlight(true);
+
+                const baseMsPerChar = 58;
+                const punctPause = /[,;:]$/.test(w.text) ? 140 : /[.!?]$/.test(w.text) ? 240 : 0;
+                const delay = Math.max(120, ((w.text.length * baseMsPerChar) + 70 + punctPause) / rate);
+
+                idx++;
+                if (idx < sObj.words.length) {
+                    state.fallbackTimer = setTimeout(step, delay);
+                }
+            }
+
+            state.fallbackTimer = setTimeout(step, 80);
+        }
+
+        function speakCurrentSentence() {
+            if (!('speechSynthesis' in window)) {
+                showToast('Synthèse vocale non supportée par ce navigateur');
+                return;
+            }
+
+            const sObj = state.flatSentences[state.currentSentenceIdx];
+            if (!sObj) {
+                stopSpeech();
+                return;
+            }
+
+            const activeWord = state.flatWords[state.currentWordIdx];
+            let startChar = 0;
+            let startIdxInSentence = 0;
+            if (activeWord && activeWord.sIdx === state.currentSentenceIdx) {
+                startChar = activeWord.charStart;
+                startIdxInSentence = Math.max(0, sObj.words.findIndex(w => w.globalIdx === activeWord.globalIdx));
+            } else {
+                state.currentWordIdx = sObj.words[0].globalIdx;
+            }
+
+            const textToSpeak = sObj.text.slice(startChar);
+            clearFallbackTimer();
+            window.speechSynthesis.cancel();
+
+            const utter = new SpeechSynthesisUtterance(textToSpeak);
+            const selectedLang = els.languageSelect.value;
+            utter.lang = selectedLang;
+            const voice = pickVoice(selectedLang);
+            if (voice) utter.voice = voice;
+            const rate = SPEEDS[state.speedIdx];
+            utter.rate = rate;
+
+            state.boundaryFired = false;
+
+            utter.onboundary = (event) => {
+                if (event.name === 'word') {
+                    state.boundaryFired = true;
+                    clearFallbackTimer();
+                    const absoluteChar = startChar + event.charIndex;
+                    const found = sObj.words.find(w => absoluteChar >= w.charStart && absoluteChar <= w.charEnd);
+                    if (found) {
+                        state.currentWordIdx = found.globalIdx;
+                        updateActiveHighlight(true);
+                    }
+                }
+            };
+
+            utter.onstart = () => {
+                if (!state.boundaryFired) {
+                    scheduleFallbackWordStep(sObj, startIdxInSentence, rate);
+                }
+            };
+
+            utter.onend = () => {
+                clearFallbackTimer();
+                if (!state.isPlaying) return;
+                if (state.currentSentenceIdx < state.flatSentences.length - 1) {
+                    state.currentSentenceIdx++;
+                    state.currentWordIdx = state.flatSentences[state.currentSentenceIdx].words[0].globalIdx;
+                    updateActiveHighlight(true);
+                    speakCurrentSentence();
+                } else if (state.repeatEnabled) {
+                    // Infinite Loop when Repeat is ON
+                    state.currentSentenceIdx = 0;
+                    state.currentWordIdx = state.flatSentences[0].words[0].globalIdx;
+                    updateActiveHighlight(true);
+                    speakCurrentSentence();
+                } else {
+                    stopSpeech();
+                    showToast('Lecture terminée');
+                }
+            };
+
+            utter.onerror = () => {
+                clearFallbackTimer();
+            };
+
+            state.utterance = utter;
+            setPlayingUI(true);
+            updateActiveHighlight(true);
+            window.speechSynthesis.speak(utter);
+        }
+
+        function togglePlayPause() {
+            if (state.isPlaying) {
+                stopSpeech();
+            } else {
+                speakCurrentSentence();
+            }
+        }
+
+        function goPrevSentence() {
+            if (state.currentSentenceIdx > 0) {
+                const wasPlaying = state.isPlaying;
+                stopSpeech();
+                state.currentSentenceIdx--;
+                state.currentWordIdx = state.flatSentences[state.currentSentenceIdx].words[0].globalIdx;
+                updateActiveHighlight(true);
+                if (wasPlaying) speakCurrentSentence();
+            }
+        }
+
+        function goNextSentence() {
+            if (state.currentSentenceIdx < state.flatSentences.length - 1) {
+                const wasPlaying = state.isPlaying;
+                stopSpeech();
+                state.currentSentenceIdx++;
+                state.currentWordIdx = state.flatSentences[state.currentSentenceIdx].words[0].globalIdx;
+                updateActiveHighlight(true);
+                if (wasPlaying) speakCurrentSentence();
+            }
+        }
+
+        function goPrevParagraph() {
+            const cur = state.flatSentences[state.currentSentenceIdx];
+            if (!cur) return;
+            const targetP = Math.max(0, cur.pIdx - 1);
+            const targetS = state.flatSentences.find(s => s.pIdx === targetP);
+            if (targetS) {
+                const wasPlaying = state.isPlaying;
+                stopSpeech();
+                state.currentSentenceIdx = targetS.sIdx;
+                state.currentWordIdx = targetS.words[0].globalIdx;
+                updateActiveHighlight(true);
+                if (wasPlaying) speakCurrentSentence();
+            }
+        }
+
+        function goNextParagraph() {
+            const cur = state.flatSentences[state.currentSentenceIdx];
+            if (!cur) return;
+            const targetP = cur.pIdx + 1;
+            const targetS = state.flatSentences.find(s => s.pIdx === targetP);
+            if (targetS) {
+                const wasPlaying = state.isPlaying;
+                stopSpeech();
+                state.currentSentenceIdx = targetS.sIdx;
+                state.currentWordIdx = targetS.words[0].globalIdx;
+                updateActiveHighlight(true);
+                if (wasPlaying) speakCurrentSentence();
+            }
+        }
+
+        function cycleSpeed() {
+            state.speedIdx = (state.speedIdx + 1) % SPEEDS.length;
+            const rate = SPEEDS[state.speedIdx];
+            els.speedLabel.textContent = `×${String(rate).replace('.', ',')}`;
+            if (state.isPlaying) {
+                speakCurrentSentence();
+            }
+        }
+
+        function handleReaderScroll() {
+            els.readerScrollArea.classList.add('is-scrubbing');
+            clearTimeout(state.scrubTimer);
+            state.scrubTimer = setTimeout(() => {
+                els.readerScrollArea.classList.remove('is-scrubbing');
+            }, 1400);
+        }
+
+        function clearSearch() {
+            state.searchMatches = [];
+            state.searchCurrentIdx = -1;
+            els.readerContent.querySelectorAll('.is-search-match, .is-search-current').forEach(el => {
+                el.classList.remove('is-search-match', 'is-search-current');
+            });
+            els.searchCounter.classList.add('hidden');
+            els.searchPrevBtn.classList.add('hidden');
+            els.searchNextBtn.classList.add('hidden');
+        }
+
+        function runSearch(query) {
+            clearSearch();
+            const q = query.trim().toLowerCase();
+            if (!q) return;
+
+            state.flatWords.forEach(wObj => {
+                if (wObj.text.toLowerCase().includes(q)) {
+                    wObj.el.classList.add('is-search-match');
+                    state.searchMatches.push(wObj);
+                }
+            });
+
+            if (state.searchMatches.length > 0) {
+                state.searchCurrentIdx = 0;
+                els.searchCounter.classList.remove('hidden');
+                if (state.searchMatches.length > 1) {
+                    els.searchPrevBtn.classList.remove('hidden');
+                    els.searchNextBtn.classList.remove('hidden');
+                }
+                focusSearchMatch(0);
+            } else {
+                els.searchCounter.textContent = '0/0';
+                els.searchCounter.classList.remove('hidden');
+            }
+        }
+
+        function focusSearchMatch(idx) {
+            if (!state.searchMatches.length) return;
+            els.readerContent.querySelectorAll('.is-search-current').forEach(el => el.classList.remove('is-search-current'));
+            state.searchCurrentIdx = (idx + state.searchMatches.length) % state.searchMatches.length;
+            const match = state.searchMatches[state.searchCurrentIdx];
+            match.el.classList.add('is-search-current');
+            match.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            els.searchCounter.textContent = `${state.searchCurrentIdx + 1}/${state.searchMatches.length}`;
+        }
+
+        function bindEvents() {
+            els.themeToggleMain.addEventListener('click', toggleTheme);
+            els.themeToggleReader.addEventListener('click', toggleTheme);
+
+            // Save / Load Backup Modal
+            els.backupModalBtn.addEventListener('click', openBackupModal);
+            els.closeBackupModal.addEventListener('click', closeBackupModal);
+            els.backupModal.addEventListener('click', (e) => {
+                if (e.target === els.backupModal) closeBackupModal();
+            });
+            els.saveJsonBtn.addEventListener('click', exportBackupJson);
+            els.loadJsonBtn.addEventListener('click', () => els.backupFileInput.click());
+            els.backupFileInput.addEventListener('change', importBackupJson);
+
+            // Share Modal
+            els.shareAppBtn.addEventListener('click', openShareModal);
+            els.closeShareModal.addEventListener('click', closeShareModal);
+            els.shareModal.addEventListener('click', (e) => {
+                if (e.target === els.shareModal) closeShareModal();
+            });
+            els.copyShareLinkBtn.addEventListener('click', copyShareLink);
+
+            // Install Web App Modal
+            els.installAppBtn.addEventListener('click', handleInstallClick);
+            els.closeInstallModal.addEventListener('click', closeInstallModal);
+            els.closeInstallModalBtn.addEventListener('click', closeInstallModal);
+            els.installModal.addEventListener('click', (e) => {
+                if (e.target === els.installModal) closeInstallModal();
+            });
+
+            // Single + button -> bottom sheet modal
+            els.addDocBtn.addEventListener('click', openAddModal);
+            els.cancelAddModalBtn.addEventListener('click', closeAddModal);
+            els.modalImportFileBtn.addEventListener('click', () => els.fileInput.click());
+            els.fileInput.addEventListener('change', handleFileSelect);
+
+            els.confirmAddModalBtn.addEventListener('click', () => {
+                const text = els.modalTextarea.value.trim();
+                if (!text) {
+                    showToast('Veuillez saisir ou coller du texte');
+                    return;
+                }
+                const title = els.modalTitleInput.value.trim() || getNextAutoTextTitle();
+                closeAddModal();
+                addDocToHistory(title, text, 'TXT');
+            });
+
+            els.addModal.addEventListener('click', (e) => {
+                if (e.target === els.addModal) closeAddModal();
+            });
+
+            // Reader Title editing
+            els.readerDocTitleInput.addEventListener('change', (e) => updateActiveDocTitle(e.target.value));
+            els.readerDocTitleInputMobile.addEventListener('change', (e) => updateActiveDocTitle(e.target.value));
+
+            // Reader controls
+            els.closeReaderBtn.addEventListener('click', closeReader);
+            els.playPauseBtn.addEventListener('click', togglePlayPause);
+            els.prevSentenceBtn.addEventListener('click', goPrevSentence);
+            els.nextSentenceBtn.addEventListener('click', goNextSentence);
+            els.prevParaBtn.addEventListener('click', goPrevParagraph);
+            els.nextParaBtn.addEventListener('click', goNextParagraph);
+            els.speedBtn.addEventListener('click', cycleSpeed);
+
+            // Zoom In / Zoom Out
+            els.zoomInBtn.addEventListener('click', zoomIn);
+            els.zoomOutBtn.addEventListener('click', zoomOut);
+            els.zoomInBtnMobile.addEventListener('click', zoomIn);
+            els.zoomOutBtnMobile.addEventListener('click', zoomOut);
+
+            // Repeat Toggle
+            els.repeatBtn.addEventListener('click', toggleRepeat);
+            els.repeatBtnMobile.addEventListener('click', toggleRepeat);
+
+            els.languageSelect.addEventListener('change', (e) => {
+                els.languageSelectMobile.value = e.target.value;
+                if (state.isPlaying) speakCurrentSentence();
+            });
+            els.languageSelectMobile.addEventListener('change', (e) => {
+                els.languageSelect.value = e.target.value;
+                if (state.isPlaying) speakCurrentSentence();
+            });
+
+            els.readerDownloadBtn.addEventListener('click', () => downloadTxt(state.activeDoc));
+
+            els.readerScrollArea.addEventListener('scroll', handleReaderScroll, { passive: true });
+            els.readerScrollArea.addEventListener('touchmove', handleReaderScroll, { passive: true });
+
+            els.searchToggleBtn.addEventListener('click', () => {
+                const isHidden = els.searchBarWrap.classList.contains('hidden');
+                els.searchBarWrap.classList.toggle('hidden', !isHidden);
+                els.searchBarWrap.classList.toggle('flex', isHidden);
+                if (isHidden) {
+                    els.searchInput.focus();
+                } else {
+                    els.searchInput.value = '';
+                    clearSearch();
+                }
+            });
+
+            els.searchInput.addEventListener('input', (e) => runSearch(e.target.value));
+            els.searchPrevBtn.addEventListener('click', () => focusSearchMatch(state.searchCurrentIdx - 1));
+            els.searchNextBtn.addEventListener('click', () => focusSearchMatch(state.searchCurrentIdx + 1));
+
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = loadVoices;
+            }
+        }
+
+        // Init
+        initTheme();
+        initZoom();
+        initRepeat();
+        loadVoices();
+        loadHistory();
+        renderHistory();
+        bindEvents();
+    </script>
+</body>
+</html>
